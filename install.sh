@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs or updates CorePeek from the latest GitHub release.
+# Installs CorePeek from the latest GitHub release. If it is already installed, replaces that copy in place.
 set -eu
 
 main() {
@@ -7,8 +7,13 @@ main() {
   [ "$(uname)" = Darwin ] || fail "CorePeek only runs on macOS."
   [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 26 ] || fail "CorePeek needs macOS 26 or later."
 
-  dir=/Applications
-  [ -w "$dir" ] || { dir=$HOME/Applications; mkdir -p "$dir"; }
+  app=$(installed_app)
+  if [ -z "$app" ]; then
+    dir=/Applications
+    [ -w "$dir" ] || { dir=$HOME/Applications; mkdir -p "$dir"; }
+    app=$dir/CorePeek.app
+  fi
+
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
 
@@ -21,10 +26,25 @@ main() {
   codesign --verify --strict CorePeek.app || fail "The app is damaged. Please try again."
 
   pkill -x CorePeek || true
-  rm -rf "$dir/CorePeek.app"
-  mv CorePeek.app "$dir/"
-  open "$dir/CorePeek.app"
-  echo "CorePeek is in $dir and runs in your menu bar."
+  for _ in 1 2 3 4 5; do pgrep -x CorePeek >/dev/null || break; sleep 1; done
+  [ ! -e "$app" ] || mv "$app" "$tmp/old.app"
+  mv CorePeek.app "$app"
+  open "$app"
+  echo "CorePeek is in $(dirname "$app") and runs in your menu bar."
+}
+
+# The copy that runs now, else one in the usual folders, else one that Spotlight knows.
+installed_app() {
+  {
+    ps -axo comm= | sed -n 's#/Contents/MacOS/CorePeek$##p'
+    printf '%s\n' /Applications/CorePeek.app "$HOME/Applications/CorePeek.app"
+    mdfind "kMDItemCFBundleIdentifier == 'local.corepeek.app'" 2>/dev/null || true
+  } | while IFS= read -r found; do
+    if [ -d "$found" ] && [ -w "$(dirname "$found")" ]; then
+      echo "$found"
+      break
+    fi
+  done
 }
 
 fail() {

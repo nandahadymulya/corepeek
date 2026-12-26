@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Combine
 import Darwin
+import ServiceManagement
 
 struct MenuBarGauge {
     let title: String
@@ -140,9 +141,127 @@ struct SystemStats {
     }
 }
 
+struct AppUsage: Identifiable {
+    let name: String
+    let value: String
+    var id: String { name }
+}
+
+/// The three apps that use the most CPU and memory. Helpers count toward the app they work for.
+struct TopApps {
+    var cpu: [AppUsage] = []
+    var memory: [AppUsage] = []
+}
+
+/// One reading of every process. CPU use is the difference between two of them.
+struct ProcessSnapshot: Sendable {
+    private struct Entry {
+        let app: String
+        let cpuSeconds: Double
+        let memory: UInt64
+    }
+
+    private var entries: [pid_t: Entry] = [:]
+    private let time = ProcessInfo.processInfo.systemUptime
+
+    private typealias ResponsiblePID = @convention(c) (pid_t) -> pid_t
+    /// Not in the public headers. Without it, helpers show under their own names.
+    private static let responsiblePID = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_get_pid_responsible_for_pid")
+        .map { unsafeBitCast($0, to: ResponsiblePID.self) }
+
+    /// Uses `ps` because an app can't read the CPU time of system processes itself.
+    init?() {
+        let ps = Process()
+        let output = Pipe()
+        ps.executableURL = URL(fileURLWithPath: "/bin/ps")
+        ps.arguments = ["-axo", "pid=,time=,rss=,comm="]
+        ps.environment = ["LC_ALL": "C"]
+        ps.standardOutput = output
+        guard (try? ps.run()) != nil else { return nil }
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        ps.waitUntilExit()
+
+        let rows = String(decoding: data, as: UTF8.self).split(separator: "\n").compactMap { line -> (pid: pid_t, fields: [Substring])? in
+            let fields = line.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: true)
+            guard fields.count == 4, let pid = pid_t(fields[0]), pid != ps.processIdentifier else { return nil }
+            return (pid, fields)
+        }
+        let paths = Dictionary(rows.map { ($0.pid, $0.fields[3]) }, uniquingKeysWith: { first, _ in first })
+        for (pid, fields) in rows {
+            let owner = Self.responsiblePID?(pid) ?? pid
+            let seconds = fields[1].split(separator: ":").reduce(0) { $0 * 60 + (Double($1) ?? 0) }
+            entries[pid] = Entry(app: Self.appName(paths[owner] ?? fields[3]), cpuSeconds: seconds,
+                                 memory: Self.footprint(of: pid) ?? (UInt64(fields[2]) ?? 0) * 1024)
+        }
+    }
+
+    func top(since previous: ProcessSnapshot?) -> TopApps {
+        var memory: [String: UInt64] = [:]
+        var cpu: [String: Double] = [:]
+        for (pid, entry) in entries {
+            memory[entry.app, default: 0] += entry.memory
+            if let previous {
+                cpu[entry.app, default: 0] += max(entry.cpuSeconds - (previous.entries[pid]?.cpuSeconds ?? 0), 0)
+            }
+        }
+        // A share of all cores, so the list adds up to the CPU tile.
+        let available = (time - (previous?.time ?? 0)) * Double(ProcessInfo.processInfo.activeProcessorCount)
+        return TopApps(
+            cpu: cpu.sorted { $0.value > $1.value }.prefix(3).map {
+                AppUsage(name: $0.key, value: "\(Int((100 * $0.value / available).rounded()))%")
+            },
+            memory: memory.sorted { $0.value > $1.value }.prefix(3).map {
+                AppUsage(name: $0.key, value: gigabytes($0.value, unit: 1_073_741_824))
+            }
+        )
+    }
+
+    /// "Safari" for anything inside Safari.app, else the name of the program.
+    private static func appName(_ path: Substring) -> String {
+        let parts = path.split(separator: "/")
+        if let app = parts.first(where: { $0.hasSuffix(".app") }) { return String(app.dropLast(4)) }
+        return String(parts.last ?? path).trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The "Memory" column of Activity Monitor. Only readable for the user's own processes.
+    private static func footprint(of pid: pid_t) -> UInt64? {
+        var usage = rusage_info_v4()
+        let result = withUnsafeMutablePointer(to: &usage) {
+            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }
+        }
+        return result == 0 ? usage.ri_phys_footprint : nil
+    }
+}
+
+@MainActor
+final class LoginItem: ObservableObject {
+    @Published private(set) var isOn = SMAppService.mainApp.status == .enabled
+
+    func set(_ on: Bool) {
+        let service = SMAppService.mainApp
+        do {
+            if on { try service.register() } else { try service.unregister() }
+        } catch {
+            NSLog("CorePeek could not change its login item: \(error)")
+        }
+        isOn = service.status == .enabled
+        // macOS keeps an item off that the user once turned off in System Settings.
+        if on && !isOn { SMAppService.openSystemSettingsLoginItems() }
+    }
+}
+
 @MainActor
 final class StatsModel: ObservableObject {
     @Published private(set) var stats = SystemStats()
+    @Published private(set) var topApps = TopApps()
+    @Published var showsTopApps = UserDefaults.standard.object(forKey: "showsTopApps") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(showsTopApps, forKey: "showsTopApps")
+            updateTopAppsTask()
+        }
+    }
+    var isPanelOpen = false { didSet { updateTopAppsTask() } }
+    private var topAppsTask: Task<Void, Never>?
     private var previousCPU: host_cpu_load_info_data_t?
     private let ramTotal = ProcessInfo.processInfo.physicalMemory
     private var lastStorageRead = -Double.infinity
@@ -163,6 +282,24 @@ final class StatsModel: ObservableObject {
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
+        }
+    }
+
+    /// Runs only while the panel is open, to keep CorePeek light.
+    private func updateTopAppsTask() {
+        topAppsTask?.cancel()
+        topAppsTask = nil
+        topApps = TopApps()
+        guard isPanelOpen, showsTopApps else { return }
+        topAppsTask = Task { [weak self] in
+            var previous: ProcessSnapshot?
+            while !Task.isCancelled {
+                let snapshot = await Task.detached { ProcessSnapshot() }.value
+                guard !Task.isCancelled else { return }
+                if let snapshot { self?.topApps = snapshot.top(since: previous) }
+                try? await Task.sleep(for: .seconds(previous == nil ? 1 : 2))
+                previous = snapshot
+            }
         }
     }
 
@@ -246,6 +383,9 @@ final class CorePeekApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var panel: DashboardPanel?
 
     static func main() {
+        // Never two at once, for example when a second copy is opened.
+        if let id = Bundle.main.bundleIdentifier,
+           NSRunningApplication.runningApplications(withBundleIdentifier: id).contains(where: { $0 != .current }) { return }
         let app = NSApplication.shared
         let delegate = CorePeekApp()
         app.delegate = delegate
@@ -277,8 +417,11 @@ final class CorePeekApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard let button = item.button, let window = button.window,
               let screen = window.screen else { return }
         let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
-        let content = NSHostingController(rootView: Dashboard(model: model))
+        let content = NSHostingController(rootView: Dashboard(model: model) { [weak self] in
+            self?.resizePanel(to: $0)
+        })
         let size = content.view.fittingSize
+        content.sizingOptions = []
         let bounds = screen.visibleFrame
         let x = min(max(anchor.midX - size.width / 2, bounds.minX + 6),
                     bounds.maxX - size.width - 6)
@@ -295,7 +438,18 @@ final class CorePeekApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         popup.contentViewController = content
         popup.setFrame(rect, display: false)
         panel = popup
+        model.isPanelOpen = true
         popup.makeKeyAndOrderFront(nil)
+    }
+
+    /// Keeps the top edge under the menu bar when a page or a tile changes the height.
+    private func resizePanel(to height: CGFloat) {
+        guard let panel, abs(panel.frame.height - height) > 0.5 else { return }
+        var frame = panel.frame
+        frame.origin.y = frame.maxY - height
+        frame.size.height = height
+        panel.setFrame(frame, display: true)
+        panel.invalidateShadow()
     }
 
     func windowDidResignKey(_ notification: Notification) {
@@ -303,40 +457,63 @@ final class CorePeekApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        // Let go of the views too, or they keep updating while hidden.
+        panel?.contentViewController = nil
         panel = nil
+        model.isPanelOpen = false
     }
 
 }
 
 struct Dashboard: View {
     @ObservedObject var model: StatsModel
+    var onHeightChange: (CGFloat) -> Void = { _ in }
+    @State var showsSettings = false
     private let gap: CGFloat = 10
     private let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
 
     var body: some View {
-        let stats = model.stats
         GlassEffectContainer(spacing: 0) {
             VStack(spacing: gap) {
+                if showsSettings {
+                    SettingsTile(model: model)
+                } else {
+                    tiles(model.stats)
+                }
                 HStack(spacing: gap) {
-                    loadTile("CPU", symbol: "cpu", percent: stats.cpuPercent, detail: "System load")
-                    loadTile("Memory", symbol: "memorychip", percent: stats.ramPercent,
-                             detail: "\(stats.ramUsedText) of \(stats.ramTotalText)")
+                    capsuleButton(showsSettings ? "Done" : "Settings") { showsSettings.toggle() }
+                    capsuleButton("Quit CorePeek") { NSApp.terminate(nil) }
                 }
-                swapTile(stats)
-                storageTile(stats)
-                Button { NSApp.terminate(nil) } label: {
-                    Text("Quit CorePeek")
-                        .font(.system(size: 12, weight: .medium))
-                        .padding(.horizontal, 14)
-                        .frame(height: 28)
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: Capsule())
             }
         }
         .padding(gap)
         .frame(width: 310)
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeightChange($0) }
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    @ViewBuilder private func tiles(_ stats: SystemStats) -> some View {
+        HStack(spacing: gap) {
+            loadTile("CPU", symbol: "cpu", percent: stats.cpuPercent, detail: "System load")
+            loadTile("Memory", symbol: "memorychip", percent: stats.ramPercent,
+                     detail: "\(stats.ramUsedText) of \(stats.ramTotalText)")
+        }
+        if model.showsTopApps { topAppsTile(model.topApps) }
+        swapTile(stats)
+        storageTile(stats)
+    }
+
+    private func capsuleButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: .medium))
+                .padding(.horizontal, 14)
+                .frame(height: 28)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: Capsule())
     }
 
     private func loadTile(_ title: String, symbol: String, percent: Double, detail: String) -> some View {
@@ -361,6 +538,38 @@ struct Dashboard: View {
         .frame(height: 152)
         .glassEffect(.regular, in: shape)
         .accessibilityElement(children: .combine)
+    }
+
+    private func topAppsTile(_ top: TopApps) -> some View {
+        HStack(alignment: .top, spacing: 20) {
+            usageList("Top CPU", top.cpu)
+            usageList("Top memory", top.memory)
+        }
+        .padding(14)
+        .glassEffect(.regular, in: shape)
+    }
+
+    /// Always three rows, so the panel keeps its size while the first reading comes in.
+    private func usageList(_ title: String, _ apps: [AppUsage]) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(.system(size: 13, weight: .semibold))
+            ForEach(0..<3, id: \.self) { row in
+                let app = row < apps.count ? apps[row] : nil
+                HStack(spacing: 6) {
+                    Text(app?.name ?? "–")
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Text(app?.value ?? "")
+                        .monospacedDigit()
+                        .fixedSize()
+                }
+                .font(.system(size: 11))
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func swapTile(_ stats: SystemStats) -> some View {
@@ -414,5 +623,29 @@ struct Dashboard: View {
         .padding(14)
         .glassEffect(.regular, in: shape)
         .accessibilityElement(children: .combine)
+    }
+}
+
+struct SettingsTile: View {
+    @ObservedObject var model: StatsModel
+    @StateObject private var loginItem = LoginItem()
+
+    var body: some View {
+        VStack(spacing: 14) {
+            row("Open at login", isOn: Binding(get: { loginItem.isOn }, set: { loginItem.set($0) }))
+            row("Show top apps", isOn: $model.showsTopApps)
+        }
+        .toggleStyle(.switch)
+        .controlSize(.small)
+        .padding(14)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    private func row(_ title: String, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            Text(title)
+                .font(.system(size: 13, weight: .semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
