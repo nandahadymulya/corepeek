@@ -27,7 +27,7 @@ Tests/install-test.sh
 swift format lint --strict CorePeek.swift Package.swift Tests/*.swift
 ```
 
-`swift format -i` with the same files fixes the layout. For a bug, the first test is one that shows the bug. GitHub Actions runs all of this on every pull request, and also checks that the app stays under 1 MB.
+`swift format -i` with the same files fixes the layout. For a bug, the first test is one that shows the bug. GitHub Actions runs all of this on every pull request, and also checks that the app stays under 700 KB.
 
 ## Before you commit
 

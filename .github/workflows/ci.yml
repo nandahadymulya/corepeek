@@ -31,9 +31,9 @@ jobs:
         run: swift test
       - name: Test the installer
         run: Tests/install-test.sh
-      - name: Build, and keep the app under 1 MB
+      - name: Build, and keep the app under 700 KB
         run: |
           ./build.sh
           size=$(du -sk CorePeek.app | cut -f1)
           echo "CorePeek.app is $size KB"
-          [ "$size" -le 1024 ]
+          [ "$size" -le 700 ]
