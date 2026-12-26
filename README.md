@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" width="112" alt="CorePeek logo">
+
 # CorePeek
 
 ## Overview
