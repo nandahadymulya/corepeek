@@ -1,25 +1,49 @@
+<div align="center">
+
 <img src="assets/logo.svg" width="112" alt="CorePeek logo">
 
 # CorePeek
 
+**See CPU, memory, swap and storage at a glance, right in your Mac's menu bar.**
+
+[![Release](https://img.shields.io/github/v/release/nandahadymulya/corepeek?color=0a84ff)](https://github.com/nandahadymulya/corepeek/releases/latest)
+[![macOS 26+](https://img.shields.io/badge/macOS-26%2B-0a84ff?logo=apple)](https://github.com/nandahadymulya/corepeek/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0a84ff)](LICENSE)
+
+<img src="assets/panel.png" width="380" alt="The CorePeek panel with CPU, memory, top apps, swap and storage">
+
+</div>
+
 ## Overview
 
-A small native macOS menu bar monitor for CPU, memory, swap and storage, in the style of Control Center. The icons turn orange at 85% and red at 95%, and the numbers refresh every two seconds. Click them to see details and the three apps that use the most CPU and memory.
+CorePeek is a small native macOS app in the style of Control Center.
 
-<img src="assets/panel.png" width="406" alt="The CorePeek panel with CPU, memory, top apps, swap and storage">
+| | |
+|---|---|
+| **Menu bar** | CPU, memory and storage, refreshed every two seconds |
+| **Warning colors** | Orange at 85%, red at 95% |
+| **Top apps** | The three apps that use the most CPU and memory |
+| **Settings** | Open at login, show or hide the top apps |
 
-Turn on "Open at login" or hide the top apps in Settings, at the bottom of the panel.
-
-Needs macOS 26 or later. To install, update or repair it, paste this in Terminal:
+Install, update or repair it with one line in Terminal:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/nandahadymulya/corepeek/main/install.sh | sh
 ```
 
-You can [read the script](install.sh) first. The app is not notarized by Apple, so macOS blocks a copy that you download in a browser.
+> [!NOTE]
+> The app is not notarized by Apple, so macOS blocks a copy that you download in a browser. Use the line above instead. You can [read the script](install.sh) first.
 
 ## Why
 
 - **Activity Monitor has no widget.** CorePeek keeps the numbers in the menu bar, so you don't have to open a window.
-- **Many tools count the file cache as used memory.** That makes a healthy Mac look full. CorePeek counts app, wired and compressed memory, like "Memory Used" in Activity Monitor.
-- **A monitor should not add to the load.** CorePeek uses 10 to 25 MB of memory and almost no CPU. It looks up the top apps only while the panel is open. It has no dependencies and needs no special permissions.
+- **Many tools count the file cache as used memory.** That makes a healthy Mac look full. CorePeek counts like "Memory Used" in Activity Monitor: app, wired and compressed memory.
+- **A monitor should not add to the load.** CorePeek uses 10 to 25 MB of memory and almost no CPU. It looks up the top apps only while the panel is open.
+- **It stays out of your way.** No dependencies and no special permissions.
+
+<div align="center">
+<br>
+
+[Contributing](CONTRIBUTING.md) · [MIT License](LICENSE)
+
+</div>
