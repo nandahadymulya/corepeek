@@ -1,0 +1,15 @@
+name: Feature request
+description: Suggest an idea for CorePeek
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you need, and why?
+      description: CorePeek stays small, so say what it helps you do.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?

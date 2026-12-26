@@ -1,0 +1,35 @@
+name: Bug report
+description: Something in CorePeek is wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What goes wrong?
+      description: Say what you see and what you expected. A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+      placeholder: |
+        1. Click the menu bar icon
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: CorePeek version
+      description: Select CorePeek in Finder and press Command-I.
+      placeholder: 0.3.0
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac and macOS version
+      placeholder: MacBook Air M4, macOS 26.2
+    validations:
+      required: true
