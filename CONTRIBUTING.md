@@ -15,6 +15,20 @@ Needs macOS 26 and Xcode 26 or its command line tools. The whole app is in `Core
 open CorePeek.app
 ```
 
+## Tests come first
+
+1. Write a test for the change in `Tests` and see it fail.
+2. Change the code until the test passes.
+3. Clean up, and run everything again:
+
+```sh
+swift test
+Tests/install-test.sh
+swift format lint --strict CorePeek.swift Package.swift Tests/*.swift
+```
+
+`swift format -i` with the same files fixes the layout. For a bug, the first test is one that shows the bug. GitHub Actions runs all of this on every pull request, and also checks that the app stays under 1 MB.
+
 ## Before you commit
 
 [gitleaks](https://github.com/gitleaks/gitleaks) checks every commit for secrets. Turn the hook on once per clone:

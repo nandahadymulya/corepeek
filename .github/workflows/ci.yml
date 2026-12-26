@@ -1,0 +1,39 @@
+name: ci
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  pull_request:
+    paths-ignore: ['**.md']
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint the shell scripts
+        run: shellcheck build.sh install.sh Tests/install-test.sh
+  app:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint
+        run: swift format lint --strict CorePeek.swift Package.swift Tests/*.swift
+      - name: Test the app
+        run: swift test
+      - name: Test the installer
+        run: Tests/install-test.sh
+      - name: Build, and keep the app under 1 MB
+        run: |
+          ./build.sh
+          size=$(du -sk CorePeek.app | cut -f1)
+          echo "CorePeek.app is $size KB"
+          [ "$size" -le 1024 ]

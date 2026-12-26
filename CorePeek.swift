@@ -1,8 +1,16 @@
 import AppKit
-import SwiftUI
 import Combine
 import Darwin
 import ServiceManagement
+import SwiftUI
+
+enum LoadLevel {
+    case normal, high, critical
+
+    init(_ percent: Double) {
+        self = percent >= 95 ? .critical : percent >= 85 ? .high : .normal
+    }
+}
 
 struct MenuBarGauge {
     let title: String
@@ -13,32 +21,47 @@ struct MenuBarGauge {
     private var fraction: Double { min(max(value / 100, 0), 1) }
 
     /// One color like the system's own icons, until a value needs attention.
-    private var needsAttention: Bool { value >= 85 }
-
     private var nsLoadColor: NSColor {
-        value >= 95 ? .systemRed : needsAttention ? .systemOrange : .labelColor
+        switch LoadLevel(value) {
+        case .normal: .labelColor
+        case .high: .systemOrange
+        case .critical: .systemRed
+        }
     }
 
-    static func strip(_ stats: SystemStats) -> NSImage {
-        let gauges = [
+    /// What a value changes in the picture. Drawing is most of the app's work, so it happens only when this changes.
+    struct Look: Equatable {
+        let activeTicks: Int
+        let level: LoadLevel
+    }
+
+    var look: Look {
+        Look(activeTicks: Int((fraction * Double(tickCount)).rounded(.up)), level: LoadLevel(value))
+    }
+
+    static func all(_ stats: SystemStats) -> [MenuBarGauge] {
+        [
             MenuBarGauge(title: "CPU", symbol: "cpu", value: stats.cpuPercent),
             MenuBarGauge(title: "Memory", symbol: "memorychip", value: stats.ramPercent),
-            MenuBarGauge(title: "Storage", symbol: "internaldrive", value: stats.storagePercent)
+            MenuBarGauge(title: "Storage", symbol: "internaldrive", value: stats.storagePercent),
         ]
+    }
+
+    static func strip(_ gauges: [MenuBarGauge]) -> NSImage {
         let image = NSImage(size: NSSize(width: 74, height: 18), flipped: false) { _ in
             for (index, gauge) in gauges.enumerated() {
                 gauge.draw(at: CGPoint(x: 11 + index * 26, y: 8))
             }
             return true
         }
-        image.isTemplate = !gauges.contains(where: \.needsAttention)
+        image.isTemplate = gauges.allSatisfy { $0.look.level == .normal }
         return image
     }
 
     private func draw(at center: CGPoint) {
         let innerRadius: CGFloat = 6.2
         let outerRadius: CGFloat = 8.8
-        let activeCount = Int((fraction * Double(tickCount)).rounded(.up))
+        let activeTicks = look.activeTicks
 
         for index in 0..<tickCount {
             let progress = Double(index) / Double(tickCount - 1)
@@ -56,7 +79,7 @@ struct MenuBarGauge {
             tick.line(to: end)
             tick.lineWidth = 1.45
             tick.lineCapStyle = .round
-            (index < activeCount ? nsLoadColor : NSColor.labelColor.withAlphaComponent(0.38)).setStroke()
+            (index < activeTicks ? nsLoadColor : NSColor.labelColor.withAlphaComponent(0.38)).setStroke()
             tick.stroke()
         }
 
@@ -90,12 +113,31 @@ struct LoadRing: View {
 
 /// Quiet until a value needs attention.
 private func loadColor(_ percent: Double) -> Color {
-    percent >= 95 ? .red : percent >= 85 ? .orange : .accentColor
+    switch LoadLevel(percent) {
+    case .normal: .accentColor
+    case .high: .orange
+    case .critical: .red
+    }
 }
 
 /// Always GB, so the numbers compare at a glance. Memory counts in 1024s, storage in 1000s, as macOS does.
-private func gigabytes(_ bytes: UInt64, unit: Double) -> String {
-    (Double(bytes) / unit).formatted(.number.precision(.fractionLength(0...1))) + " GB"
+func gigabytes(_ bytes: UInt64, unit: Double, locale: Locale = .current) -> String {
+    (Double(bytes) / unit).formatted(.number.precision(.fractionLength(0...1)).locale(locale)) + " GB"
+}
+
+/// Like "Memory Used" in Activity Monitor: app, wired and compressed memory, without the file cache.
+func memoryUsed(_ vm: vm_statistics64, pageSize: UInt64, total: UInt64) -> UInt64 {
+    let anonymous = UInt64(vm.internal_page_count)
+    let appPages = anonymous - min(anonymous, UInt64(vm.purgeable_count))
+    return min(total, (appPages + UInt64(vm.wire_count) + UInt64(vm.compressor_page_count)) * pageSize)
+}
+
+/// The share of time the cores were busy between two readings.
+func cpuPercent(from old: host_cpu_load_info_data_t, to new: host_cpu_load_info_data_t) -> Double? {
+    let (old, new) = (old.cpu_ticks, new.cpu_ticks)
+    let busy = Double(new.0 &- old.0) + Double(new.1 &- old.1) + Double(new.3 &- old.3)
+    let total = busy + Double(new.2 &- old.2)
+    return total > 0 ? 100 * busy / total : nil
 }
 
 struct SystemStats {
@@ -141,7 +183,7 @@ struct SystemStats {
     }
 }
 
-struct AppUsage: Identifiable {
+struct AppUsage: Equatable, Identifiable {
     let name: String
     let value: String
     var id: String { name }
@@ -162,7 +204,7 @@ struct ProcessSnapshot: Sendable {
     }
 
     private var entries: [pid_t: Entry] = [:]
-    private let time = ProcessInfo.processInfo.systemUptime
+    private let time: TimeInterval
 
     private typealias ResponsiblePID = @convention(c) (pid_t) -> pid_t
     /// Not in the public headers. Without it, helpers show under their own names.
@@ -181,21 +223,32 @@ struct ProcessSnapshot: Sendable {
         let data = output.fileHandleForReading.readDataToEndOfFile()
         ps.waitUntilExit()
 
-        let rows = String(decoding: data, as: UTF8.self).split(separator: "\n").compactMap { line -> (pid: pid_t, fields: [Substring])? in
+        self.init(
+            psOutput: String(decoding: data, as: UTF8.self), time: ProcessInfo.processInfo.systemUptime,
+            owner: { Self.responsiblePID?($0) ?? $0 }, footprint: Self.footprint)
+    }
+
+    /// `psOutput` has the process number, CPU time, resident kilobytes and path on each line.
+    init(psOutput: String, time: TimeInterval, owner: (pid_t) -> pid_t, footprint: (pid_t) -> UInt64?) {
+        self.time = time
+        let rows = psOutput.split(separator: "\n").compactMap { line -> (pid: pid_t, fields: [Substring])? in
             let fields = line.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: true)
-            guard fields.count == 4, let pid = pid_t(fields[0]), pid != ps.processIdentifier else { return nil }
+            guard fields.count == 4, let pid = pid_t(fields[0]) else { return nil }
             return (pid, fields)
         }
         let paths = Dictionary(rows.map { ($0.pid, $0.fields[3]) }, uniquingKeysWith: { first, _ in first })
         for (pid, fields) in rows {
-            let owner = Self.responsiblePID?(pid) ?? pid
             let seconds = fields[1].split(separator: ":").reduce(0) { $0 * 60 + (Double($1) ?? 0) }
-            entries[pid] = Entry(app: Self.appName(paths[owner] ?? fields[3]), cpuSeconds: seconds,
-                                 memory: Self.footprint(of: pid) ?? (UInt64(fields[2]) ?? 0) * 1024)
+            entries[pid] = Entry(
+                app: Self.appName(paths[owner(pid)] ?? fields[3]), cpuSeconds: seconds,
+                memory: footprint(pid) ?? (UInt64(fields[2]) ?? 0) * 1024)
         }
     }
 
-    func top(since previous: ProcessSnapshot?) -> TopApps {
+    func top(
+        since previous: ProcessSnapshot?, cores: Int = ProcessInfo.processInfo.activeProcessorCount,
+        locale: Locale = .current
+    ) -> TopApps {
         var memory: [String: UInt64] = [:]
         var cpu: [String: Double] = [:]
         for (pid, entry) in entries {
@@ -205,13 +258,13 @@ struct ProcessSnapshot: Sendable {
             }
         }
         // A share of all cores, so the list adds up to the CPU tile.
-        let available = (time - (previous?.time ?? 0)) * Double(ProcessInfo.processInfo.activeProcessorCount)
+        let available = (time - (previous?.time ?? 0)) * Double(cores)
         return TopApps(
             cpu: cpu.sorted { $0.value > $1.value }.prefix(3).map {
                 AppUsage(name: $0.key, value: "\(Int((100 * $0.value / available).rounded()))%")
             },
             memory: memory.sorted { $0.value > $1.value }.prefix(3).map {
-                AppUsage(name: $0.key, value: gigabytes($0.value, unit: 1_073_741_824))
+                AppUsage(name: $0.key, value: gigabytes($0.value, unit: 1_073_741_824, locale: locale))
             }
         )
     }
@@ -266,13 +319,14 @@ final class StatsModel: ObservableObject {
     private let ramTotal = ProcessInfo.processInfo.physicalMemory
     private var lastStorageRead = -Double.infinity
     private var cachedStrip: NSImage?
-    private var stripKey: (Int, Int, Int)?
+    private var cachedLooks: [MenuBarGauge.Look] = []
 
     var strip: NSImage {
-        let key = (Int(stats.cpuPercent), Int(stats.ramPercent), Int(stats.storagePercent))
-        if let stripKey, stripKey == key, let cachedStrip { return cachedStrip }
-        let image = MenuBarGauge.strip(stats)
-        stripKey = key
+        let gauges = MenuBarGauge.all(stats)
+        let looks = gauges.map(\.look)
+        if looks == cachedLooks, let cachedStrip { return cachedStrip }
+        let image = MenuBarGauge.strip(gauges)
+        cachedLooks = looks
         cachedStrip = image
         return image
     }
@@ -328,11 +382,8 @@ final class StatsModel: ObservableObject {
         }
         guard result == KERN_SUCCESS else { return stats.cpuPercent }
         defer { previousCPU = sample }
-        guard let old = previousCPU?.cpu_ticks else { return 0 }
-        let ticks = sample.cpu_ticks
-        let busy = Double(ticks.0 &- old.0) + Double(ticks.1 &- old.1) + Double(ticks.3 &- old.3)
-        let total = busy + Double(ticks.2 &- old.2)
-        return total > 0 ? 100 * busy / total : stats.cpuPercent
+        guard let previousCPU else { return 0 }
+        return cpuPercent(from: previousCPU, to: sample) ?? stats.cpuPercent
     }
 
     private func readRAMUsed() -> UInt64 {
@@ -344,12 +395,7 @@ final class StatsModel: ObservableObject {
             }
         }
         guard result == KERN_SUCCESS else { return 0 }
-        let pageSize = UInt64(vm_kernel_page_size)
-        // Like "Memory Used" in Activity Monitor: app + wired + compressed, without the file cache.
-        let anonymous = UInt64(vm.internal_page_count)
-        let appPages = anonymous - min(anonymous, UInt64(vm.purgeable_count))
-        let usedPages = appPages + UInt64(vm.wire_count) + UInt64(vm.compressor_page_count)
-        return min(ramTotal, usedPages * pageSize)
+        return memoryUsed(vm, pageSize: UInt64(vm_kernel_page_size), total: ramTotal)
     }
 
     private func readSwapUsed() -> UInt64 {
@@ -385,7 +431,10 @@ final class CorePeekApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     static func main() {
         // Never two at once, for example when a second copy is opened.
         if let id = Bundle.main.bundleIdentifier,
-           NSRunningApplication.runningApplications(withBundleIdentifier: id).contains(where: { $0 != .current }) { return }
+            NSRunningApplication.runningApplications(withBundleIdentifier: id).contains(where: { $0 != .current })
+        {
+            return
+        }
         let app = NSApplication.shared
         let delegate = CorePeekApp()
         app.delegate = delegate
@@ -407,31 +456,40 @@ final class CorePeekApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let stats = model.stats
         let image = model.strip
         if button.image !== image { button.image = image }
-        let label = "CPU \(Int(stats.cpuPercent))% · Memory \(Int(stats.ramPercent))% · Swap \(stats.swapUsedText) · Storage \(Int(stats.storagePercent))%"
+        let label =
+            "CPU \(Int(stats.cpuPercent))% · Memory \(Int(stats.ramPercent))% · Swap \(stats.swapUsedText) · Storage \(Int(stats.storagePercent))%"
+        guard button.toolTip != label else { return }
         button.toolTip = label
         button.setAccessibilityLabel(label)
     }
 
     @objc private func toggle() {
-        if let panel { panel.close(); return }
+        if let panel {
+            panel.close()
+            return
+        }
         guard let button = item.button, let window = button.window,
-              let screen = window.screen else { return }
+            let screen = window.screen
+        else { return }
         let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
-        let content = NSHostingController(rootView: Dashboard(model: model) { [weak self] in
-            self?.resizePanel(to: $0)
-        })
+        let content = NSHostingController(
+            rootView: Dashboard(model: model) { [weak self] in
+                self?.resizePanel(to: $0)
+            })
         let size = content.view.fittingSize
         content.sizingOptions = []
         let bounds = screen.visibleFrame
-        let x = min(max(anchor.midX - size.width / 2, bounds.minX + 6),
-                    bounds.maxX - size.width - 6)
+        let x = min(
+            max(anchor.midX - size.width / 2, bounds.minX + 6),
+            bounds.maxX - size.width - 6)
         let top = min(anchor.minY, bounds.maxY) - 3
         let rect = NSRect(x: x.rounded(), y: top - size.height, width: size.width, height: size.height)
-        let popup = DashboardPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
-                                   backing: .buffered, defer: false)
+        let popup = DashboardPanel(
+            contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered, defer: false)
         popup.isOpaque = false
         popup.backgroundColor = .clear
-        popup.hasShadow = false // The glass draws its own.
+        popup.hasShadow = false  // The glass draws its own.
         popup.level = .popUpMenu
         popup.hidesOnDeactivate = false
         popup.delegate = self
@@ -440,7 +498,7 @@ final class CorePeekApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel = popup
         model.isPanelOpen = true
         popup.makeKeyAndOrderFront(nil)
-        popup.makeFirstResponder(nil) // No button starts out highlighted. Tab still reaches them.
+        popup.makeFirstResponder(nil)  // No button starts out highlighted. Tab still reaches them.
     }
 
     /// Keeps the top edge under the menu bar when a page or a tile changes the height.
@@ -489,15 +547,20 @@ struct Dashboard: View {
         .padding(gap)
         .frame(width: 310)
         .fixedSize(horizontal: false, vertical: true)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeightChange($0) }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: {
+            onHeightChange($0)
+        }
         .frame(maxHeight: .infinity, alignment: .top)
     }
 
     @ViewBuilder private func tiles(_ stats: SystemStats) -> some View {
         HStack(spacing: gap) {
             loadTile("CPU", symbol: "cpu", percent: stats.cpuPercent, detail: "System load")
-            loadTile("Memory", symbol: "memorychip", percent: stats.ramPercent,
-                     detail: "\(stats.ramUsedText) of \(stats.ramTotalText)")
+            loadTile(
+                "Memory", symbol: "memorychip", percent: stats.ramPercent,
+                detail: "\(stats.ramUsedText) of \(stats.ramTotalText)")
         }
         if model.showsTopApps { topAppsTile(model.topApps) }
         swapTile(stats)
@@ -543,7 +606,7 @@ struct Dashboard: View {
     private func topAppsTile(_ top: TopApps) -> some View {
         HStack(alignment: .top, spacing: 20) {
             usageList("Top CPU", top.cpu)
-            usageList("Top memory", top.memory)
+            usageList("Top Memory", top.memory)
         }
         .padding(14)
         .glassEffect(.regular, in: shape)
@@ -596,8 +659,13 @@ struct Dashboard: View {
 
     private func storageTile(_ stats: SystemStats) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                Text("Storage").font(.system(size: 13, weight: .semibold))
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Storage").font(.system(size: 13, weight: .semibold))
+                    Text("\(stats.storageUsedText) of \(stats.storageTotalText)")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 Text("\(stats.storageAvailableText) free")
                     .font(.system(size: 11))
