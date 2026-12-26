@@ -313,21 +313,25 @@ struct ClaudeStorage: Equatable {
     private static let folders =
         [".claude", ".local/share/claude", "Library/Application Support/Claude", "Library/Logs/Claude"] + caches.dropFirst()
 
+    /// Opens a folder, but not a link to one.
+    private static let folderOnly = O_RDONLY | O_DIRECTORY | O_NOFOLLOW
+
     /// Only looks at file sizes. Nil when there is no Claude data, or when the task is cancelled.
     static func measure(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> ClaudeStorage? {
         var storage = ClaudeStorage()
         var found = false
         for folder in folders {
-            let descriptor = open(home.appending(path: folder).path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+            let descriptor = open(home.appending(path: folder).path, folderOnly)
             guard descriptor >= 0 else { continue }
             found = true
-            storage.add(folder, descriptor, isCache: caches.contains(folder))
+            storage.add(folder, descriptor)
         }
         return found && !Task.isCancelled ? storage : nil
     }
 
     /// Reads one file at a time. The cache can hold 90,000 files in one folder, and a list of them would take tens of megabytes.
-    private mutating func add(_ folder: String, _ descriptor: Int32, isCache: Bool) {
+    private mutating func add(_ folder: String, _ descriptor: Int32, insideCache: Bool = false) {
+        let isCache = insideCache || Self.caches.contains(folder)
         guard let directory = fdopendir(descriptor) else {
             close(descriptor)
             return
@@ -344,10 +348,9 @@ struct ClaudeStorage: Equatable {
                 total += size
                 if isCache { cache += size }
             case S_IFDIR:
-                let child = openat(descriptor, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+                let child = openat(descriptor, name, Self.folderOnly)
                 guard child >= 0 else { continue }
-                let path = folder + "/" + String(cString: name)
-                add(path, child, isCache: isCache || Self.caches.contains(path))
+                add(folder + "/" + String(cString: name), child, insideCache: isCache)
             default: break
             }
         }
@@ -782,16 +785,24 @@ struct Dashboard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func diskHeader(_ title: String, detail: String, trailing: String?) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            tileText(title, detail: detail)
-            Spacer()
-            if let trailing {
-                Text(trailing)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+    private func diskTile(
+        _ title: String, detail: String, trailing: String?, icon: some View, percent: Double?, color: Color
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .firstTextBaseline) {
+                tileText(title, detail: detail)
+                Spacer()
+                if let trailing {
+                    Text(trailing)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
             }
+            diskBar(icon, percent: percent, color: color)
         }
+        .padding(14)
+        .glassEffect(.regular, in: shape)
+        .accessibilityElement(children: .combine)
     }
 
     /// Without a percentage it stays empty, so the panel keeps its size while the first reading comes in.
@@ -817,14 +828,11 @@ struct Dashboard: View {
 
     private var claudeTile: some View {
         let storage = model.claudeStorage
-        return VStack(alignment: .leading, spacing: 9) {
-            diskHeader("Claude", detail: claudeText, trailing: storage.map { "\(gigabytes($0.cache, unit: storageGB)) cache" })
-            diskBar(
-                Image(nsImage: claudeLogo).resizable().frame(width: 15, height: 15), percent: storage?.cachePercent, color: .accentColor)
-        }
-        .padding(14)
-        .glassEffect(.regular, in: shape)
-        .accessibilityElement(children: .combine)
+        return diskTile(
+            "Claude", detail: claudeText,
+            trailing: storage.map { "\(gigabytes($0.cache, unit: storageGB)) cache" },
+            icon: Image(nsImage: claudeLogo).resizable().frame(width: 15, height: 15),
+            percent: storage?.cachePercent, color: .accentColor)
     }
 
     private var claudeText: String {
@@ -833,14 +841,11 @@ struct Dashboard: View {
     }
 
     private func storageTile(_ stats: SystemStats) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            diskHeader(
-                "Storage", detail: "\(stats.storageUsedText) of \(stats.storageTotalText)", trailing: "\(stats.storageAvailableText) free")
-            diskBar(Image(systemName: "internaldrive"), percent: stats.storagePercent, color: loadColor(stats.storagePercent))
-        }
-        .padding(14)
-        .glassEffect(.regular, in: shape)
-        .accessibilityElement(children: .combine)
+        diskTile(
+            "Storage", detail: "\(stats.storageUsedText) of \(stats.storageTotalText)",
+            trailing: "\(stats.storageAvailableText) free",
+            icon: Image(systemName: "internaldrive"),
+            percent: stats.storagePercent, color: loadColor(stats.storagePercent))
     }
 }
 
