@@ -193,6 +193,11 @@ private let english = Locale(identifier: "en_US")
         #expect(ClaudeStorage.measure(home: home.url) == ClaudeStorage(total: 31 * 4096, cache: 24 * 4096))
     }
 
+    @Test func knowsHowMuchOfItIsCache() {
+        #expect(ClaudeStorage(total: 200, cache: 50).cachePercent == 25)
+        #expect(ClaudeStorage().cachePercent == 0)
+    }
+
     @Test func ignoresOtherFolders() throws {
         let home = Home()
         try home.add(".claude/a", blocks: 1)

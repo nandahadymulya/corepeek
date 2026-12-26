@@ -301,6 +301,8 @@ struct ClaudeStorage: Equatable {
     var total: UInt64 = 0
     var cache: UInt64 = 0
 
+    var cachePercent: Double { Double(cache) / Double(max(total, 1)) * 100 }
+
     private static let caches = [
         "Library/Application Support/Claude/Cache.noindex",
         "Library/Caches/com.anthropic.claudefordesktop",
@@ -614,6 +616,34 @@ final class CorePeekApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 }
 
+/// The Claude logo as a small PNG, tinted like the other icons. Claude is a trademark of Anthropic.
+private let claudeLogo: NSImage = {
+    let png = """
+        iVBORw0KGgoAAAANSUhEUgAAADIAAAAyCAQAAAC0NkA6AAAGRUlEQVR42qXYa4xdVRUH8N+5594ZppRWSihFLSAFgq8IgfhBEMUHWESJQWqABCWEBBQNISYI\
+        osFoFClGPhAbX3wAgig+CFIb8BVUEEEegqSAtbTIG+lrSud27mP54a45nTtz71DwnNzM3Hv23v+11v+/11r7lAZfBRY5xDxNbQVzjHudV4lDNYXwgsNRm7X0\
+        Wa62cNaT3b4KNDwgNO0UbknY6SZcIYT71F+vNyWOFVpCV1fHYdMsrmF/TeEV4RzU+wwsZoMOcraL9barC4WOmvNmgJxoVMsoNiEqgFIIMRNmEEioedbDCVfi\
+        Mxb10b+08viJCqQQOhbYRzETpjaUlSur/9v2dnYfL/vl35c9kyC9RS+z0dN+PhcXNXVlDi/x0+SlI/y7onjqyU7hocqQGq7KYIXzZ0ilj+5d3tXwZhNCN6FO\
+        T4pr+IPQFH6W8+q4XGjpaAvPGh2kuhoOscKxoJGfy4RJoS3cn9qBh9KTS1HXwGeFtm6O/d0gImpY5kUh3O1NaORuWZ/hagmfSuhRG/OXk7AHTk6xR4JfNEPY\
+        5A/XCxPawjbLUTOC09K2jvBIhmBfW4Qw6S1gmWaO6EE/ao9BwarjW2lFSwhfBSP4fcK0hLPAW5OpdUbQsLaa1RGalg2mvcQHKks6OsJt9gRH55Id4TF1HJ9M\
+        /RrcnN+mQE7JoA6UL5/LIISuSWGjd5OBbOXnPHxamBC+ja9Mg5gUvjkcYgrmCGuFtk419WLsryN0dYSn8MUEOcGR0whvpaqKuRNmA6UfVla1hXAHLs5fehq7\
+        ROhoep+nqlEd4SWLdif192S3wqb0pxe253zC4yI32m99TwgveqiC6HnzwT7hFmrKwfu+UMc+bqr8mRR2ejzpD5usrQTbSTZawuW5u0p19Wn+FHP580kvpj+d\
+        tDZm3FMQbeEeNPpCNWaZjztheKWuqWOh69PObh9EP1zv29tz5mLHOd8qd3o6Q/kXY7vUMOVo7y6NglP9t9Lb4Lst3OBA51rlXlv74JuawpIe/vw5xLDQzUPC\
+        tet+uQ+0aUKzMus+CvOtdrgXjNtis8022WyzLcaN22rcc/iYaxwwu6z2XZO6ij5eNvq7u/3Kk3UHOk5YPHBixzZbbfIPGxwwB0AojFTV8jEPut+DHrNzF+W/\
+        sXw3epi5/XjFkx5wl3s8PrW0wkivyhTY0ymW2steFtjLPGPGjBnV0FBXN6oQFgyF3mGN1e7zjI5RI1omTGhXybdTzJHLSqURDePeYKWzdIemjKaamkKhq2vC\
+        uG222OIlKz3ai0DRJ91SrQpMb9EPuVfoDNFXK2tJVEWi/z5zrla1l7DfZU1VVIfJ+ApnW+Ppaftj0k6TWjlrv7kSyxLfT1ubwjOZJGPWfp/0fixwtAvcZN2M\
+        jRoOH8RFDSMuNS6ycoQbXVgVp26fTz3Yc6YZ+DZn+7FH7BSedM5sVfaCdIYNGaSW8IrTHGSHELYmP1Mw3SrRfwmNvqp4sOXGZvNQYl+3ZprvRfSX9sH69OkC\
+        twht6yqY8QxZuDolW1OfVlfqs89Mp9mSimkLL1kBfpEHhdvwlBBOrUrWhGvsSBN+0teL1qqmdxpE4QfpQy/611kILsym9GV7WpLPDrNcpCl3OcbmNON2xaDG\
+        bldTdIKo8ud/nJxP3lPp5CPZDoW2w/BHoWVSuMw8/xK2C3+1xzCYEh+tFLPKWLZ2i7yQofgGOF8Imy3GO5L6jnBkgu4Q/mnvYV19gUvcaqXjp+nszpz457Tu\
+        WiFsMKLEl4VJbWEdWJXK22Dpq/ctZTYU3002tnlj2na/qDp8eEBomxS+A87MJLPBwmFNRKlUV6YfZwpt7Ww9R7A4y+vtqR2Oyn3SFY4Bh3pYCCcOC9l0ht6p\
+        m35cRUK/N7PYdRm8Br5ehWyt0Vz2R+4wb+7Dd4FRTyQbN2brWcfnUwQrE6S3yN8qla0gG5C+Hqg2xI9LHGq7MaudkSdbOCpHPF+VrBKna6lr4yB0FEpFNWcO\
+        BRyB+f7kZNR00caROeP5aV1Aw3rnYqxabSppvuprj4Pd6AajFXm9g+qO3JYfnnWQ/YLVvmb+a3kJUsw655c4KbvJqDyaPf41vWfpVfh+sKVZhGLAVqsr1f+f\
+        F1O7fLlICFe+/hdQu3cdMNXZvpbrf4efi7lJs5DfAAAAAElFTkSuQmCC
+        """
+    let image = Data(base64Encoded: png).flatMap(NSImage.init(data:)) ?? NSImage()
+    image.isTemplate = true
+    return image
+}()
+
 struct Dashboard: View {
     @ObservedObject var model: StatsModel
     var onHeightChange: (CGFloat) -> Void = { _ in }
@@ -648,13 +678,14 @@ struct Dashboard: View {
 
     @ViewBuilder private func tiles(_ stats: SystemStats) -> some View {
         HStack(spacing: gap) {
-            loadTile("CPU", symbol: "cpu", percent: stats.cpuPercent, detail: stats.cpuText())
-            loadTile(
-                "Memory", symbol: "memorychip", percent: stats.ramPercent,
-                detail: "\(stats.ramUsedText) of \(stats.ramTotalText)")
+            cpuTile(stats)
+            VStack(spacing: gap) {
+                memoryTile(stats)
+                swapTile(stats)
+            }
         }
+        .fixedSize(horizontal: false, vertical: true)
         if model.showsTopApps { topAppsTile(model.topApps) }
-        swapTile(stats)
         storageTile(stats)
         if model.showsClaudeStorage { claudeTile }
     }
@@ -671,25 +702,63 @@ struct Dashboard: View {
         .glassEffect(.regular.interactive(), in: Capsule())
     }
 
-    private func loadTile(_ title: String, symbol: String, percent: Double, detail: String) -> some View {
+    private func cpuTile(_ stats: SystemStats) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            LoadRing(symbol: symbol, percent: percent)
+            LoadRing(symbol: "cpu", percent: stats.cpuPercent)
             Spacer(minLength: 0)
-            Text("\(Int(percent))%")
-                .font(.system(size: 28, weight: .semibold))
+            Text("\(Int(stats.cpuPercent))%")
+                .font(.system(size: 34, weight: .semibold))
                 .monospacedDigit()
+            tileText("CPU", detail: stats.cpuText())
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .glassEffect(.regular, in: shape)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func memoryTile(_ stats: SystemStats) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                LoadRing(symbol: "memorychip", percent: stats.ramPercent)
+                Text("\(Int(stats.ramPercent))%")
+                    .font(.system(size: 22, weight: .semibold))
+                    .monospacedDigit()
+            }
+            tileText("Memory", detail: "\(stats.ramUsedText) of \(stats.ramTotalText)")
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular, in: shape)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func swapTile(_ stats: SystemStats) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "arrow.left.arrow.right")
+                .font(.system(size: 13, weight: .semibold))
+                .frame(width: 34, height: 34)
+                .background(.primary.opacity(0.12), in: Circle())
+                .accessibilityHidden(true)
+            tileText("Swap", detail: stats.swapUsedText)
+        }
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: 58)
+        .glassEffect(.regular, in: shape)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func tileText(_ title: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
             Text(title).font(.system(size: 13, weight: .semibold))
             Text(detail)
                 .font(.system(size: 11))
+                .monospacedDigit()
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: 152)
-        .glassEffect(.regular, in: shape)
-        .accessibilityElement(children: .combine)
     }
 
     private func topAppsTile(_ top: TopApps) -> some View {
@@ -724,36 +793,9 @@ struct Dashboard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func swapTile(_ stats: SystemStats) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: "arrow.left.arrow.right")
-                .font(.system(size: 14, weight: .semibold))
-                .frame(width: 36, height: 36)
-                .background(.primary.opacity(0.12), in: Circle())
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Swap").font(.system(size: 13, weight: .semibold))
-                Text("\(stats.swapUsedText) used")
-                    .font(.system(size: 11))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 60)
-        .glassEffect(.regular, in: shape)
-        .accessibilityElement(children: .combine)
-    }
-
     private func diskHeader(_ title: String, detail: String, trailing: String?) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.system(size: 13, weight: .semibold))
-                Text(detail)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
+            tileText(title, detail: detail)
             Spacer()
             if let trailing {
                 Text(trailing)
@@ -763,11 +805,37 @@ struct Dashboard: View {
         }
     }
 
+    /// Without a percentage it stays empty, so the panel keeps its size while the first reading comes in.
+    private func diskBar(_ icon: some View, percent: Double?, color: Color) -> some View {
+        HStack(spacing: 10) {
+            icon
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 18, height: 16)
+                .accessibilityHidden(true)
+            GeometryReader { area in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.primary.opacity(0.14))
+                    Capsule().fill(color)
+                        .frame(width: area.size.width * fraction(percent ?? 0))
+                }
+            }
+            .frame(height: 6)
+            Text(percent.map { "\(Int($0))%" } ?? "–")
+                .font(.system(size: 12, weight: .semibold))
+                .monospacedDigit()
+        }
+    }
+
     private var claudeTile: some View {
-        diskHeader("Claude", detail: claudeText, trailing: model.claudeStorage.map { "\(gigabytes($0.cache, unit: storageGB)) cache" })
-            .padding(14)
-            .glassEffect(.regular, in: shape)
-            .accessibilityElement(children: .combine)
+        let storage = model.claudeStorage
+        return VStack(alignment: .leading, spacing: 9) {
+            diskHeader("Claude", detail: claudeText, trailing: storage.map { "\(gigabytes($0.cache, unit: storageGB)) cache" })
+            diskBar(
+                Image(nsImage: claudeLogo).resizable().frame(width: 15, height: 15), percent: storage?.cachePercent, color: .accentColor)
+        }
+        .padding(14)
+        .glassEffect(.regular, in: shape)
+        .accessibilityElement(children: .combine)
     }
 
     private var claudeText: String {
@@ -779,22 +847,7 @@ struct Dashboard: View {
         VStack(alignment: .leading, spacing: 9) {
             diskHeader(
                 "Storage", detail: "\(stats.storageUsedText) of \(stats.storageTotalText)", trailing: "\(stats.storageAvailableText) free")
-            HStack(spacing: 10) {
-                Image(systemName: "internaldrive")
-                    .font(.system(size: 13, weight: .medium))
-                    .accessibilityHidden(true)
-                GeometryReader { area in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(.primary.opacity(0.14))
-                        Capsule().fill(loadColor(stats.storagePercent))
-                            .frame(width: area.size.width * fraction(stats.storagePercent))
-                    }
-                }
-                .frame(height: 6)
-                Text("\(Int(stats.storagePercent))%")
-                    .font(.system(size: 12, weight: .semibold))
-                    .monospacedDigit()
-            }
+            diskBar(Image(systemName: "internaldrive"), percent: stats.storagePercent, color: loadColor(stats.storagePercent))
         }
         .padding(14)
         .glassEffect(.regular, in: shape)
