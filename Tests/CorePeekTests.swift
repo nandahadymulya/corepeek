@@ -247,3 +247,9 @@ private let english = Locale(identifier: "en_US")
         #expect(StatsModel(defaults: defaults).showsClaudeStorage)
     }
 }
+
+@Test func macOSStartsTheAppInItsMemorySavingMode() throws {
+    let plist = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../Info.plist")
+    let info = try #require(NSDictionary(contentsOf: plist))
+    #expect((info["LSEnvironment"] as? [String: String])?["MallocSpaceEfficient"] == "1")
+}
