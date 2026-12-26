@@ -13,7 +13,7 @@
   <rect x="9.5" y="9.5" width="237" height="237" rx="54.5" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="3"/>
   <g fill="none" stroke-width="22" stroke-linecap="round">
     <circle cx="128" cy="128" r="70" stroke="#fff" stroke-opacity=".14"/>
-    <circle cx="128" cy="128" r="70" stroke="url(#ring)" pathLength="100" stroke-dasharray="72 100" transform="rotate(-90 128 128)"/>
+    <circle cx="128" cy="128" r="70" stroke="url(#ring)" stroke-dasharray="316.7 439.8" transform="rotate(-90 128 128)"/>
   </g>
   <circle cx="128" cy="128" r="33" fill="#fff"/>
   <circle cx="140" cy="116" r="11" fill="#17181d"/>
