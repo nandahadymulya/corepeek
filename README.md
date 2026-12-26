@@ -10,9 +10,15 @@
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B-0a84ff?logo=apple)](https://github.com/nandahadymulya/corepeek/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0a84ff)](LICENSE)
 
+| Memory | CPU | App size |
+|:---:|:---:|:---:|
+| **14 MB** in the menu bar<br>**22 MB** after you open the panel | **Under 1%** of one core<br>in the menu bar | **0.8 MB** |
+
 <img src="assets/panel.png" align="top" width="32%" alt="The CorePeek panel with everything on: CPU, memory, top apps, swap, storage and Claude storage">
 <img src="assets/panel-minimal.png" align="top" width="32%" alt="The CorePeek panel with the optional parts off: CPU, memory, swap and storage">
 <img src="assets/settings.png" align="top" width="32%" alt="The CorePeek settings with switches for Open at Login, Show Top Apps and Show Claude Storage">
+
+<sub>The table was measured on an M1 MacBook Pro. The pictures show sample numbers for a MacBook Pro with M6.</sub>
 
 </div>
 
@@ -41,7 +47,7 @@ curl -fsSL https://raw.githubusercontent.com/nandahadymulya/corepeek/main/instal
 
 - **Activity Monitor has no widget.** CorePeek keeps the numbers in the menu bar, so you don't have to open a window.
 - **Many tools count the file cache as used memory.** That makes a healthy Mac look full. CorePeek counts like "Memory Used" in Activity Monitor: app, wired and compressed memory.
-- **A monitor should not add to the load.** CorePeek uses 10 to 25 MB of memory and almost no CPU. It looks up the top apps only while the panel is open.
+- **A monitor should not add to the load.** CorePeek looks up the top apps and Claude storage only while the panel is open.
 - **It stays out of your way.** No dependencies and no special permissions.
 
 <div align="center">
