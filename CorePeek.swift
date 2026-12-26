@@ -315,32 +315,42 @@ struct ClaudeStorage: Equatable {
 
     /// Only looks at file sizes. Nil when there is no Claude data, or when the task is cancelled.
     static func measure(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> ClaudeStorage? {
-        var paths: [UnsafeMutablePointer<CChar>?] = folders.map { strdup(home.appending(path: $0).path) } + [nil]
-        defer { for path in paths { free(path) } }
-        let cachePaths = Set(caches.map { home.appending(path: $0).path })
-        guard let walk = fts_open(&paths, FTS_PHYSICAL | FTS_NOCHDIR, nil) else { return nil }
-        defer { fts_close(walk) }
-
         var storage = ClaudeStorage()
         var found = false
-        var cacheLevel: Int16?
-        while let entry = fts_read(walk) {
-            if Task.isCancelled { return nil }
-            let level = entry.pointee.fts_level
-            switch Int32(entry.pointee.fts_info) {
-            case FTS_D:
-                found = true
-                if cacheLevel == nil, level <= 1, cachePaths.contains(String(cString: entry.pointee.fts_path)) { cacheLevel = level }
-            case FTS_DP:
-                if level == cacheLevel { cacheLevel = nil }
-            case FTS_F:
-                let size = UInt64(entry.pointee.fts_statp.pointee.st_blocks) * 512
-                storage.total += size
-                if cacheLevel != nil { storage.cache += size }
+        for folder in folders {
+            let descriptor = open(home.appending(path: folder).path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+            guard descriptor >= 0 else { continue }
+            found = true
+            storage.add(folder, descriptor, isCache: caches.contains(folder))
+        }
+        return found && !Task.isCancelled ? storage : nil
+    }
+
+    /// Reads one file at a time. The cache can hold 90,000 files in one folder, and a list of them would take tens of megabytes.
+    private mutating func add(_ folder: String, _ descriptor: Int32, isCache: Bool) {
+        guard let directory = fdopendir(descriptor) else {
+            close(descriptor)
+            return
+        }
+        defer { closedir(directory) }
+        while !Task.isCancelled, let entry = readdir(directory) {
+            let name = UnsafeRawPointer(entry).advanced(by: MemoryLayout<dirent>.offset(of: \.d_name)!).assumingMemoryBound(to: CChar.self)
+            guard strcmp(name, ".") != 0, strcmp(name, "..") != 0 else { continue }
+            var info = stat()
+            guard fstatat(descriptor, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { continue }
+            switch info.st_mode & S_IFMT {
+            case S_IFREG:
+                let size = UInt64(info.st_blocks) * 512
+                total += size
+                if isCache { cache += size }
+            case S_IFDIR:
+                let child = openat(descriptor, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+                guard child >= 0 else { continue }
+                let path = folder + "/" + String(cString: name)
+                add(path, child, isCache: isCache || Self.caches.contains(path))
             default: break
             }
         }
-        return found ? storage : nil
     }
 }
 
