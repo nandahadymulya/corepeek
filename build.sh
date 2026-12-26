@@ -2,6 +2,7 @@
 # Usage: ./build.sh [version]
 set -eu
 cd "$(dirname "$0")"
+[ ! -e .git ] || git config core.hooksPath >/dev/null || git config core.hooksPath .githooks
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 

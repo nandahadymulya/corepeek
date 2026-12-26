@@ -47,11 +47,7 @@ Installs, updates or repairs it. Use this line, not a browser download: the app 
 
 <div align="center">
 
-<img src="assets/menu-bar.png" width="97%" alt="CorePeek in the menu bar: three small gauges for CPU, memory and storage. Memory turns orange above 85%, storage turns red above 95%">
-<br><br>
-<img src="assets/panel.png" align="top" width="32%" alt="The CorePeek panel with everything on: CPU, memory, top apps, swap, storage and Claude storage">
-<img src="assets/panel-minimal.png" align="top" width="32%" alt="The CorePeek panel with the optional parts off: CPU, memory, swap and storage">
-<img src="assets/settings.png" align="top" width="32%" alt="The CorePeek settings with switches for Open at Login, Show Top Apps and Show Claude Storage">
+<img src="assets/demo.gif" width="50%" alt="Clicking the CorePeek icon in the menu bar opens the panel. Turning on Show Claude Storage in Settings adds it to the panel, and clicking elsewhere closes it">
 
 <br>
 
