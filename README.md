@@ -26,9 +26,9 @@ CorePeek is a small native macOS app in the style of Control Center.
 | **Claude Storage** | How much disk space Claude takes, and how much of it is cache. Off by default |
 | **Warning Colors** | Orange at 85%, red at 95% |
 
-<img src="assets/memory.svg" width="100%" alt="CorePeek memory use. Panel closed: 10 MB before you open it, 10 to 12 MB after you close it. Panel open: 23 MB with Top Apps and Claude Storage off, 24 MB with Top Apps, 24 MB with Claude Storage, 25 MB with both.">
+<img src="assets/memory.svg" width="100%" alt="CorePeek memory use. Panel closed: 10 MB before you open it, 10 to 12 MB after you close it. Panel open: about 26 MB, whichever settings are on.">
 
-> As shown in Activity Monitor. Under 1% of one CPU core in the menu bar, 0.7 MB on disk.
+> As shown in Activity Monitor. Under 1% of one CPU core in the menu bar, 0.6 MB on disk.
 
 ## Install
 
@@ -37,6 +37,8 @@ curl -fsSL https://raw.githubusercontent.com/nandahadymulya/corepeek/main/instal
 ```
 
 Installs, updates or repairs it. Use this line, not a browser download: the app is not notarized by Apple. [Read the script](install.sh) first if you like.
+
+**Coming soon to the App Store.**
 
 ## Why
 
@@ -47,7 +49,7 @@ Installs, updates or repairs it. Use this line, not a browser download: the app 
 
 <div align="center">
 
-<img src="assets/demo.gif" width="50%" alt="Clicking the CorePeek icon in the menu bar opens the panel. Turning on Show Claude Storage in Settings adds it to the panel, and clicking elsewhere closes it">
+<img src="assets/demo.gif" width="50%" alt="Opening CorePeek from the desktop puts it in the menu bar, and clicking it there opens the panel. Turning on Show Claude Storage in Settings adds it to the panel, and clicking elsewhere closes it">
 
 <br>
 
