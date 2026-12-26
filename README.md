@@ -10,8 +10,8 @@
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B-0a84ff?logo=apple)](https://github.com/nandahadymulya/corepeek/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0a84ff)](LICENSE)
 
-<img src="assets/panel.png" align="top" width="360" alt="The CorePeek panel with CPU, memory, top apps, swap and storage">
-<img src="assets/settings.png" align="top" width="360" alt="The CorePeek settings with switches for Open at login, Show top apps and Show Claude storage">
+<img src="assets/panel.png" align="top" width="340" alt="The CorePeek panel with CPU, memory, top apps, swap and storage">
+<img src="assets/settings.png" align="top" width="340" alt="The CorePeek settings with switches for Open at Login, Show Top Apps and Show Claude Storage">
 
 </div>
 
@@ -25,7 +25,7 @@ CorePeek is a small native macOS app in the style of Control Center.
 | **Warning colors** | Orange at 85%, red at 95% |
 | **Top apps** | The three apps that use the most CPU and memory |
 | **Claude storage** | The disk space and cache of Claude and Claude Code, off until you turn it on |
-| **Settings** | Open at login, show or hide the top apps and Claude storage |
+| **Settings** | Open at Login, Show Top Apps and Show Claude Storage |
 
 Install, update or repair it with one line in Terminal:
 

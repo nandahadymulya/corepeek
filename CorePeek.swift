@@ -808,9 +808,9 @@ struct SettingsTile: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            row("Open at login", isOn: Binding(get: { loginItem.isOn }, set: { loginItem.set($0) }))
-            row("Show top apps", isOn: $model.showsTopApps)
-            row("Show Claude storage", isOn: $model.showsClaudeStorage)
+            row("Open at Login", isOn: Binding(get: { loginItem.isOn }, set: { loginItem.set($0) }))
+            row("Show Top Apps", isOn: $model.showsTopApps)
+            row("Show Claude Storage", isOn: $model.showsClaudeStorage)
         }
         .toggleStyle(.switch)
         .controlSize(.small)
