@@ -44,6 +44,6 @@ curl -fsSL https://raw.githubusercontent.com/nandahadymulya/corepeek/main/instal
 <div align="center">
 <br>
 
-[Contributing](CONTRIBUTING.md) · [MIT License](LICENSE)
+[Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [MIT License](LICENSE)
 
 </div>

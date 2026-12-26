@@ -1,5 +1,11 @@
 # Contributing
 
+Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Pull requests
+
+Fork the repository, make your change on a branch and open a pull request. Keep it to one topic and say what it changes and why. Only the maintainer reviews and merges.
+
 ## Build
 
 Needs macOS 26 and Xcode 26 or its command line tools. The whole app is in `CorePeek.swift`.
