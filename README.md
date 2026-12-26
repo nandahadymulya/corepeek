@@ -10,15 +10,20 @@
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B-0a84ff?logo=apple)](https://github.com/nandahadymulya/corepeek/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0a84ff)](LICENSE)
 
-| Memory | CPU | App size |
-|:---:|:---:|:---:|
-| **14 MB** in the menu bar<br>**22 MB** after you open the panel | **Under 1%** of one core<br>in the menu bar | **0.8 MB** |
+| Settings that are on | Menu bar only | Panel open | Panel closed again |
+|:---|:---:|:---:|:---:|
+| None | **9 MB** | 17 MB | 16 MB |
+| Show Top Apps (default) | **9 MB** | 18 MB | 16 MB |
+| Show Claude Storage | **9 MB** | 17 MB | 16 MB |
+| Both | **9 MB** | 18 MB | 16 MB |
+
+<sub>Memory use on an M1 MacBook Pro, as Activity Monitor counts it. Open at Login doesn't change it.<br>In the menu bar CorePeek uses under 1% of one CPU core. The app takes 0.8 MB on disk.</sub>
 
 <img src="assets/panel.png" align="top" width="32%" alt="The CorePeek panel with everything on: CPU, memory, top apps, swap, storage and Claude storage">
 <img src="assets/panel-minimal.png" align="top" width="32%" alt="The CorePeek panel with the optional parts off: CPU, memory, swap and storage">
 <img src="assets/settings.png" align="top" width="32%" alt="The CorePeek settings with switches for Open at Login, Show Top Apps and Show Claude Storage">
 
-<sub>The table was measured on an M1 MacBook Pro. The pictures show sample numbers for a MacBook Pro with M6.</sub>
+<sub>The pictures show sample numbers for a MacBook Pro with M6.</sub>
 
 </div>
 
