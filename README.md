@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/logo.svg" width="112" alt="CorePeek logo">
+<img src="assets/logo-v3.svg" width="112" alt="CorePeek logo">
 
 # CorePeek
 
