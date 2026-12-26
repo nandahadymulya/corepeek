@@ -4,7 +4,12 @@ Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Pull requests
 
-Fork the repository, make your change on a branch and open a pull request. Keep it to one topic and say what it changes and why. Only the maintainer reviews and merges.
+`main` takes changes only through a pull request.
+
+1. Fork the repository and branch from the latest `main`: `feat/topic`, `fix/topic` or `chore/topic`.
+2. Open a pull request into `main`. Keep it to one topic and say what it changes and why.
+3. The title becomes the commit on `main`, so write it like `fix: count each folder once`.
+4. The maintainer squash merges it when every check is green.
 
 ## Build
 
@@ -31,22 +36,22 @@ swift format lint --strict --recursive Package.swift Sources Tests
 
 ## Before you commit
 
-[gitleaks](https://github.com/gitleaks/gitleaks) checks every commit for secrets. Turn the hook on once per clone:
+[gitleaks](https://github.com/gitleaks/gitleaks) checks every commit for secrets. `./build.sh` turns the hook on, and you install gitleaks once:
 
 ```sh
 brew install gitleaks
-git config core.hooksPath .githooks
 ```
 
 GitHub Actions scans the whole history on every push, except when only Markdown files changed. The hook checks those too.
 
 ## Release
 
-Push a version tag. GitHub Actions builds the app and publishes it, and the install command picks it up.
+Only the maintainer releases, by pushing a new version tag from `main`. GitHub Actions builds the app and publishes it, and the install command picks it up. Never move or reuse a tag.
 
 ```sh
-git tag v0.2.0
-git push origin v0.2.0
+git switch main && git pull
+git tag vX.Y.Z
+git push origin vX.Y.Z
 ```
 
 ## License
