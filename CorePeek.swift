@@ -678,13 +678,11 @@ struct Dashboard: View {
 
     @ViewBuilder private func tiles(_ stats: SystemStats) -> some View {
         HStack(spacing: gap) {
-            cpuTile(stats)
-            VStack(spacing: gap) {
-                memoryTile(stats)
-                swapTile(stats)
-            }
+            loadTile("CPU", symbol: "cpu", percent: stats.cpuPercent, detail: stats.cpuText())
+            loadTile(
+                "Memory", symbol: "memorychip", percent: stats.ramPercent,
+                detail: "\(stats.ramUsedText) of \(stats.ramTotalText)", swap: stats.swapUsedText)
         }
-        .fixedSize(horizontal: false, vertical: true)
         if model.showsTopApps { topAppsTile(model.topApps) }
         storageTile(stats)
         if model.showsClaudeStorage { claudeTile }
@@ -702,49 +700,30 @@ struct Dashboard: View {
         .glassEffect(.regular.interactive(), in: Capsule())
     }
 
-    private func cpuTile(_ stats: SystemStats) -> some View {
+    private func loadTile(_ title: String, symbol: String, percent: Double, detail: String, swap: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            LoadRing(symbol: "cpu", percent: stats.cpuPercent)
-            Spacer(minLength: 0)
-            Text("\(Int(stats.cpuPercent))%")
-                .font(.system(size: 34, weight: .semibold))
-                .monospacedDigit()
-            tileText("CPU", detail: stats.cpuText())
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: shape)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func memoryTile(_ stats: SystemStats) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                LoadRing(symbol: "memorychip", percent: stats.ramPercent)
-                Text("\(Int(stats.ramPercent))%")
-                    .font(.system(size: 22, weight: .semibold))
-                    .monospacedDigit()
+            HStack(alignment: .top, spacing: 0) {
+                LoadRing(symbol: symbol, percent: percent)
+                Spacer(minLength: 0)
+                if let swap {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text("Swap").font(.system(size: 11, weight: .semibold))
+                        Text(swap)
+                            .font(.system(size: 11))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
-            tileText("Memory", detail: "\(stats.ramUsedText) of \(stats.ramTotalText)")
+            Spacer(minLength: 0)
+            Text("\(Int(percent))%")
+                .font(.system(size: 28, weight: .semibold))
+                .monospacedDigit()
+            tileText(title, detail: detail)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(.regular, in: shape)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func swapTile(_ stats: SystemStats) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "arrow.left.arrow.right")
-                .font(.system(size: 13, weight: .semibold))
-                .frame(width: 34, height: 34)
-                .background(.primary.opacity(0.12), in: Circle())
-                .accessibilityHidden(true)
-            tileText("Swap", detail: stats.swapUsedText)
-        }
-        .padding(.horizontal, 14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: 58)
+        .frame(height: 152)
         .glassEffect(.regular, in: shape)
         .accessibilityElement(children: .combine)
     }
