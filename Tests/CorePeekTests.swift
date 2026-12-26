@@ -71,6 +71,11 @@ private let english = Locale(identifier: "en_US")
         #expect(gigabytes(0, unit: Double(gib), locale: english) == "0 GB")
     }
 
+    @Test func showsCPUAsBusyCoresOfAllCores() {
+        #expect(SystemStats(cpuPercent: 17.5).cpuText(cores: 8, locale: english) == "1.4 of 8 cores")
+        #expect(SystemStats(cpuPercent: 100).cpuText(cores: 8, locale: english) == "8 of 8 cores")
+    }
+
     @Test func freeStorageNeverGoesBelowZero() {
         #expect(SystemStats(storageUsed: 12, storageTotal: 10).storageAvailable == 0)
     }
@@ -162,5 +167,78 @@ private let english = Locale(identifier: "en_US")
 
     @Test func looksDifferentWhenTheColorChanges() {
         #expect(looks(cpu: 94.9) != looks(cpu: 95))
+    }
+}
+
+@Suite struct ClaudeStorageTests {
+    /// A home folder that is gone when the test ends.
+    private final class Home {
+        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        deinit { try? FileManager.default.removeItem(at: url) }
+
+        func add(_ path: String, blocks: Int) throws {
+            let file = url.appending(path: path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(repeating: 1, count: blocks * 4096).write(to: file)
+        }
+    }
+
+    @Test func addsUpEveryClaudeFolderAndShowsTheCacheApart() throws {
+        let home = Home()
+        try home.add(".claude/projects/a/chat.jsonl", blocks: 1)
+        try home.add(".local/share/claude/versions/1", blocks: 2)
+        try home.add("Library/Application Support/Claude/vm_bundles/disk", blocks: 4)
+        try home.add("Library/Application Support/Claude/Cache.noindex/page", blocks: 8)
+        try home.add("Library/Caches/com.anthropic.claudefordesktop/x", blocks: 16)
+        #expect(ClaudeStorage.measure(home: home.url) == ClaudeStorage(total: 31 * 4096, cache: 24 * 4096))
+    }
+
+    @Test func ignoresOtherFolders() throws {
+        let home = Home()
+        try home.add(".claude/a", blocks: 1)
+        try home.add("Documents/big", blocks: 50)
+        try home.add("Library/Caches/com.apple.Safari/x", blocks: 50)
+        #expect(ClaudeStorage.measure(home: home.url) == ClaudeStorage(total: 4096, cache: 0))
+    }
+
+    @Test func doesNotFollowLinksOutOfTheFolder() throws {
+        let home = Home()
+        try home.add(".claude/a", blocks: 1)
+        try home.add("Documents/big", blocks: 50)
+        try FileManager.default.createSymbolicLink(
+            at: home.url.appending(path: ".claude/link"), withDestinationURL: home.url.appending(path: "Documents"))
+        #expect(ClaudeStorage.measure(home: home.url)?.total == 4096)
+    }
+
+    @Test func isMissingOnAMacWithoutClaude() throws {
+        let home = Home()
+        try home.add("Documents/big", blocks: 1)
+        #expect(ClaudeStorage.measure(home: home.url) == nil)
+    }
+
+    @Test func stopsWhenThePanelCloses() async throws {
+        let home = Home()
+        try home.add(".claude/a", blocks: 1)
+        let task = Task {
+            while !Task.isCancelled { await Task.yield() }
+            return ClaudeStorage.measure(home: home.url)
+        }
+        task.cancel()
+        #expect(await task.value == nil)
+    }
+}
+
+@MainActor @Suite struct SettingsTests {
+    @Test func claudeStorageIsOffUntilSomeoneTurnsItOnAndIsRemembered() throws {
+        let name = "CorePeekTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+
+        let model = StatsModel(defaults: defaults)
+        #expect(!model.showsClaudeStorage)
+        #expect(model.showsTopApps)
+
+        model.showsClaudeStorage = true
+        #expect(StatsModel(defaults: defaults).showsClaudeStorage)
     }
 }

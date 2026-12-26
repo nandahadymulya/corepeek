@@ -23,7 +23,8 @@ CorePeek is a small native macOS app in the style of Control Center.
 | **Menu bar** | CPU, memory and storage, refreshed every two seconds |
 | **Warning colors** | Orange at 85%, red at 95% |
 | **Top apps** | The three apps that use the most CPU and memory |
-| **Settings** | Open at login, show or hide the top apps |
+| **Claude storage** | The disk space and cache of Claude and Claude Code, off until you turn it on |
+| **Settings** | Open at login, show or hide the top apps and Claude storage |
 
 Install, update or repair it with one line in Terminal:
 

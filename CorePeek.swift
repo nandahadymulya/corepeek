@@ -150,6 +150,11 @@ struct SystemStats {
 
     var storageAvailable: UInt64 { storageTotal - min(storageUsed, storageTotal) }
 
+    func cpuText(cores: Int = ProcessInfo.processInfo.activeProcessorCount, locale: Locale = .current) -> String {
+        let busy = cpuPercent / 100 * Double(cores)
+        return "\(busy.formatted(.number.precision(.fractionLength(0...1)).locale(locale))) of \(cores) cores"
+    }
+
     var ramPercent: Double {
         Double(ramUsed) / Double(ramTotal) * 100
     }
@@ -286,6 +291,52 @@ struct ProcessSnapshot: Sendable {
     }
 }
 
+/// The disk space that the Claude app and Claude Code use.
+struct ClaudeStorage: Equatable {
+    var total: UInt64 = 0
+    var cache: UInt64 = 0
+
+    private static let caches = [
+        "Library/Application Support/Claude/Cache.noindex",
+        "Library/Caches/com.anthropic.claudefordesktop",
+        "Library/Caches/com.anthropic.claudefordesktop.ShipIt",
+        "Library/Caches/claude-cli-nodejs",
+        ".cache/claude",
+    ]
+    private static let folders =
+        [".claude", ".local/share/claude", "Library/Application Support/Claude", "Library/Logs/Claude"] + caches.dropFirst()
+
+    /// Only looks at file sizes. Nil when there is no Claude data, or when the task is cancelled.
+    static func measure(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> ClaudeStorage? {
+        var paths: [UnsafeMutablePointer<CChar>?] = folders.map { strdup(home.appending(path: $0).path) } + [nil]
+        defer { for path in paths { free(path) } }
+        let cachePaths = Set(caches.map { home.appending(path: $0).path })
+        guard let walk = fts_open(&paths, FTS_PHYSICAL | FTS_NOCHDIR, nil) else { return nil }
+        defer { fts_close(walk) }
+
+        var storage = ClaudeStorage()
+        var found = false
+        var cacheLevel: Int16?
+        while let entry = fts_read(walk) {
+            if Task.isCancelled { return nil }
+            let level = entry.pointee.fts_level
+            switch Int32(entry.pointee.fts_info) {
+            case FTS_D:
+                found = true
+                if cacheLevel == nil, level <= 1, cachePaths.contains(String(cString: entry.pointee.fts_path)) { cacheLevel = level }
+            case FTS_DP:
+                if level == cacheLevel { cacheLevel = nil }
+            case FTS_F:
+                let size = UInt64(entry.pointee.fts_statp.pointee.st_blocks) * 512
+                storage.total += size
+                if cacheLevel != nil { storage.cache += size }
+            default: break
+            }
+        }
+        return found ? storage : nil
+    }
+}
+
 @MainActor
 final class LoginItem: ObservableObject {
     @Published private(set) var isOn = SMAppService.mainApp.status == .enabled
@@ -307,13 +358,28 @@ final class LoginItem: ObservableObject {
 final class StatsModel: ObservableObject {
     @Published private(set) var stats = SystemStats()
     @Published private(set) var topApps = TopApps()
-    @Published var showsTopApps = UserDefaults.standard.object(forKey: "showsTopApps") as? Bool ?? true {
+    @Published private(set) var claudeStorage: ClaudeStorage?
+    @Published private(set) var claudeStorageDate: Date?
+    @Published var showsTopApps: Bool {
         didSet {
-            UserDefaults.standard.set(showsTopApps, forKey: "showsTopApps")
+            defaults.set(showsTopApps, forKey: "showsTopApps")
             updateTopAppsTask()
         }
     }
-    var isPanelOpen = false { didSet { updateTopAppsTask() } }
+    @Published var showsClaudeStorage: Bool {
+        didSet {
+            defaults.set(showsClaudeStorage, forKey: "showsClaudeStorage")
+            updateClaudeTask()
+        }
+    }
+    var isPanelOpen = false {
+        didSet {
+            updateTopAppsTask()
+            updateClaudeTask()
+        }
+    }
+    private let defaults: UserDefaults
+    private var claudeTask: Task<Void, Never>?
     private var topAppsTask: Task<Void, Never>?
     private var previousCPU: host_cpu_load_info_data_t?
     private let ramTotal = ProcessInfo.processInfo.physicalMemory
@@ -332,7 +398,10 @@ final class StatsModel: ObservableObject {
     }
     private var timer: Timer?
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        showsTopApps = defaults.object(forKey: "showsTopApps") as? Bool ?? true
+        showsClaudeStorage = defaults.bool(forKey: "showsClaudeStorage")
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
@@ -355,6 +424,24 @@ final class StatsModel: ObservableObject {
                 previous = snapshot
             }
         }
+    }
+
+    /// There can be over 100,000 files, so one reading lasts ten minutes and closing the panel stops it.
+    private func updateClaudeTask() {
+        claudeTask?.cancel()
+        claudeTask = nil
+        guard isPanelOpen, showsClaudeStorage else { return }
+        if let claudeStorageDate, Date().timeIntervalSince(claudeStorageDate) < 600 { return }
+        claudeTask = Task.detached(priority: .utility) { [weak self] in
+            let storage = ClaudeStorage.measure()
+            await self?.finishClaudeTask(storage)
+        }
+    }
+
+    private func finishClaudeTask(_ storage: ClaudeStorage?) {
+        guard !Task.isCancelled else { return }
+        claudeStorage = storage
+        claudeStorageDate = Date()
     }
 
     private func refresh() {
@@ -557,7 +644,7 @@ struct Dashboard: View {
 
     @ViewBuilder private func tiles(_ stats: SystemStats) -> some View {
         HStack(spacing: gap) {
-            loadTile("CPU", symbol: "cpu", percent: stats.cpuPercent, detail: "System load")
+            loadTile("CPU", symbol: "cpu", percent: stats.cpuPercent, detail: stats.cpuText())
             loadTile(
                 "Memory", symbol: "memorychip", percent: stats.ramPercent,
                 detail: "\(stats.ramUsedText) of \(stats.ramTotalText)")
@@ -565,6 +652,7 @@ struct Dashboard: View {
         if model.showsTopApps { topAppsTile(model.topApps) }
         swapTile(stats)
         storageTile(stats)
+        if model.showsClaudeStorage { claudeTile }
     }
 
     private func capsuleButton(_ title: String, action: @escaping () -> Void) -> some View {
@@ -657,6 +745,31 @@ struct Dashboard: View {
         .accessibilityElement(children: .combine)
     }
 
+    private var claudeTile: some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Claude").font(.system(size: 13, weight: .semibold))
+                Text(claudeText)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            if let storage = model.claudeStorage {
+                Text("\(gigabytes(storage.cache, unit: 1_000_000_000)) cache")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(14)
+        .glassEffect(.regular, in: shape)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var claudeText: String {
+        if let storage = model.claudeStorage { return "\(gigabytes(storage.total, unit: 1_000_000_000)) on disk" }
+        return model.claudeStorageDate == nil ? "Measuring…" : "No data found"
+    }
+
     private func storageTile(_ stats: SystemStats) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .firstTextBaseline) {
@@ -702,6 +815,7 @@ struct SettingsTile: View {
         VStack(spacing: 14) {
             row("Open at login", isOn: Binding(get: { loginItem.isOn }, set: { loginItem.set($0) }))
             row("Show top apps", isOn: $model.showsTopApps)
+            row("Show Claude storage", isOn: $model.showsClaudeStorage)
         }
         .toggleStyle(.switch)
         .controlSize(.small)
