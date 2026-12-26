@@ -18,7 +18,7 @@ brew install gitleaks
 git config core.hooksPath .githooks
 ```
 
-GitHub Actions runs the same check on every push.
+GitHub Actions scans the whole history on every push, except when only Markdown files changed. The hook checks those too.
 
 ## Release
 
