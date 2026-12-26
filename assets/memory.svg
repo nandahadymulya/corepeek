@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 340" role="img" aria-label="CorePeek memory use. Panel closed: 10 MB before you open it, 10 to 12 MB after you close it. Panel open: 23 MB with Top Apps and Claude Storage off, 24 MB with Top Apps, 24 MB with Claude Storage, 25 MB with both.">
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 14px }
+    .t { font-size: 19px; font-weight: 600; fill: #fff }
+    .h { font-weight: 600; fill: #fff }
+    .n { fill: #b4b8c2 }
+    .v { font-weight: 600; fill: #fff }
+  </style>
+  <rect width="620" height="340" rx="20" fill="#1c1d22"/>
+  <text x="24" y="44" class="t">Memory use</text>
+  <text x="24" y="90" class="h">Panel closed</text>
+  <text x="24" y="122" class="n">Before you open it</text>
+  <path d="M246 108h108a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-108z" fill="#0a84ff"/>
+  <text x="368" y="122" class="v">10 MB</text>
+  <text x="24" y="152" class="n">After you close it</text>
+  <path d="M246 138h112v18h-112z" fill="#0a84ff"/>
+  <path d="M360.0 138h16.4a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-16.4z" fill="#0a84ff" fill-opacity=".5"/>
+  <text x="390.4" y="152" class="v">10 to 12 MB</text>
+  <text x="24" y="188" class="h">Panel open</text>
+  <text x="24" y="220" class="n">Top Apps and Claude Storage off</text>
+  <path d="M246 206h253.6a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-253.6z" fill="#8e8e93"/>
+  <text x="513.6" y="220" class="v">23 MB</text>
+  <text x="24" y="250" class="n">Show Top Apps (default)</text>
+  <path d="M246 236h264.8a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-264.8z" fill="#8e8e93"/>
+  <text x="524.8" y="250" class="v">24 MB</text>
+  <text x="24" y="280" class="n">Show Claude Storage</text>
+  <path d="M246 266h264.8a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-264.8z" fill="#8e8e93"/>
+  <text x="524.8" y="280" class="v">24 MB</text>
+  <text x="24" y="310" class="n">Both on</text>
+  <path d="M246 296h276a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-276z" fill="#8e8e93"/>
+  <text x="536" y="310" class="v">25 MB</text>
+</svg>

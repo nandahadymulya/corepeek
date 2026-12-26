@@ -4,24 +4,13 @@
 
 # CorePeek
 
-**See CPU, memory, swap and storage at a glance, right in your Mac's menu bar.**
+**Your Mac's vitals in the menu bar, for about 10 MB of memory.**
+
+CPU, memory, swap and storage at a glance. It even shows how much disk space Claude takes.
 
 [![Release](https://img.shields.io/github/v/release/nandahadymulya/corepeek?color=0a84ff)](https://github.com/nandahadymulya/corepeek/releases/latest)
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B-0a84ff?logo=apple)](https://github.com/nandahadymulya/corepeek/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0a84ff)](LICENSE)
-
-| Settings that are on | Menu bar only | Panel open | Panel closed again |
-|:---|:---:|:---:|:---:|
-| None | **10 MB** | 23 MB | **10 to 12 MB** |
-| Show Top Apps (default) | **10 MB** | 24 MB | **10 to 12 MB** |
-| Show Claude Storage | **10 MB** | 24 MB | **10 to 12 MB** |
-| Both | **10 MB** | 25 MB | **10 to 12 MB** |
-
-<sub>Memory use as Activity Monitor counts it. Open at Login doesn't change it.<br>The panel runs as a second process that ends three seconds after you close it, so its memory is free again. It gets ready when the pointer reaches the icon.<br>In the menu bar CorePeek uses under 1% of one CPU core. The app takes 0.6 MB on disk.</sub>
-
-<img src="assets/panel.png" align="top" width="32%" alt="The CorePeek panel with everything on: CPU, memory, top apps, swap, storage and Claude storage">
-<img src="assets/panel-minimal.png" align="top" width="32%" alt="The CorePeek panel with the optional parts off: CPU, memory, swap and storage">
-<img src="assets/settings.png" align="top" width="32%" alt="The CorePeek settings with switches for Open at Login, Show Top Apps and Show Claude Storage">
 
 </div>
 
@@ -31,20 +20,23 @@ CorePeek is a small native macOS app in the style of Control Center.
 
 | Part | What you get |
 |---|---|
-| **Menu bar** | CPU, memory and storage, refreshed every two seconds |
-| **Warning colors** | Orange at 85%, red at 95% |
-| **Top apps** | The three apps that use the most CPU and memory |
-| **Claude storage** | The disk space and cache of Claude and Claude Code, off until you turn it on |
-| **Settings** | Open at Login, Show Top Apps and Show Claude Storage |
+| **Menu Bar** | CPU, memory and storage, refreshed every two seconds |
+| **Panel** | The same numbers in detail, plus swap |
+| **Top Apps** | The three apps that use the most CPU and memory |
+| **Claude Storage** | How much disk space Claude takes, and how much of it is cache. Off by default |
+| **Warning Colors** | Orange at 85%, red at 95% |
 
-Install, update or repair it with one line in Terminal:
+<img src="assets/memory.svg" width="100%" alt="CorePeek memory use. Panel closed: 10 MB before you open it, 10 to 12 MB after you close it. Panel open: 23 MB with Top Apps and Claude Storage off, 24 MB with Top Apps, 24 MB with Claude Storage, 25 MB with both.">
+
+> As shown in Activity Monitor. Under 1% of one CPU core in the menu bar, 0.7 MB on disk.
+
+## Install
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/nandahadymulya/corepeek/main/install.sh | sh
 ```
 
-> [!NOTE]
-> The app is not notarized by Apple, so macOS blocks a copy that you download in a browser. Use the line above instead. You can [read the script](install.sh) first.
+Installs, updates or repairs it. Use this line, not a browser download: the app is not notarized by Apple. [Read the script](install.sh) first if you like.
 
 ## Why
 
@@ -54,6 +46,13 @@ curl -fsSL https://raw.githubusercontent.com/nandahadymulya/corepeek/main/instal
 - **It stays out of your way.** No dependencies and no special permissions.
 
 <div align="center">
+
+<img src="assets/menu-bar.png" width="97%" alt="CorePeek in the menu bar: three small gauges for CPU, memory and storage. Memory turns orange above 85%, storage turns red above 95%">
+<br><br>
+<img src="assets/panel.png" align="top" width="32%" alt="The CorePeek panel with everything on: CPU, memory, top apps, swap, storage and Claude storage">
+<img src="assets/panel-minimal.png" align="top" width="32%" alt="The CorePeek panel with the optional parts off: CPU, memory, swap and storage">
+<img src="assets/settings.png" align="top" width="32%" alt="The CorePeek settings with switches for Open at Login, Show Top Apps and Show Claude Storage">
+
 <br>
 
 [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [MIT License](LICENSE)
