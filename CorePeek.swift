@@ -12,13 +12,14 @@ enum LoadLevel {
     }
 }
 
+/// A percentage as a part of 1, never outside what a gauge can show.
+private func fraction(_ percent: Double) -> Double { min(max(percent / 100, 0), 1) }
+
 struct MenuBarGauge {
     let title: String
     let symbol: String
     let value: Double
     private let tickCount = 18
-
-    private var fraction: Double { min(max(value / 100, 0), 1) }
 
     /// One color like the system's own icons, until a value needs attention.
     private var nsLoadColor: NSColor {
@@ -36,7 +37,7 @@ struct MenuBarGauge {
     }
 
     var look: Look {
-        Look(activeTicks: Int((fraction * Double(tickCount)).rounded(.up)), level: LoadLevel(value))
+        Look(activeTicks: Int((fraction(value) * Double(tickCount)).rounded(.up)), level: LoadLevel(value))
     }
 
     static func all(_ stats: SystemStats) -> [MenuBarGauge] {
@@ -100,7 +101,7 @@ struct LoadRing: View {
         ZStack {
             Circle().stroke(.primary.opacity(0.14), lineWidth: 4)
             Circle()
-                .trim(from: 0, to: min(max(percent / 100, 0), 1))
+                .trim(from: 0, to: fraction(percent))
                 .stroke(loadColor(percent), style: StrokeStyle(lineWidth: 4, lineCap: .round))
                 .rotationEffect(.degrees(-90))
             Image(systemName: symbol)
@@ -120,7 +121,11 @@ private func loadColor(_ percent: Double) -> Color {
     }
 }
 
-/// Always GB, so the numbers compare at a glance. Memory counts in 1024s, storage in 1000s, as macOS does.
+/// Memory counts in 1024s and storage in 1000s, as macOS does.
+private let memoryGB: Double = 1_073_741_824
+private let storageGB: Double = 1_000_000_000
+
+/// Always GB, so the numbers compare at a glance.
 func gigabytes(_ bytes: UInt64, unit: Double, locale: Locale = .current) -> String {
     (Double(bytes) / unit).formatted(.number.precision(.fractionLength(0...1)).locale(locale)) + " GB"
 }
@@ -160,27 +165,27 @@ struct SystemStats {
     }
 
     var ramUsedText: String {
-        gigabytes(ramUsed, unit: 1_073_741_824)
+        gigabytes(ramUsed, unit: memoryGB)
     }
 
     var ramTotalText: String {
-        gigabytes(ramTotal, unit: 1_073_741_824)
+        gigabytes(ramTotal, unit: memoryGB)
     }
 
     var swapUsedText: String {
-        gigabytes(swapUsed, unit: 1_073_741_824)
+        gigabytes(swapUsed, unit: memoryGB)
     }
 
     var storageUsedText: String {
-        gigabytes(storageUsed, unit: 1_000_000_000)
+        gigabytes(storageUsed, unit: storageGB)
     }
 
     var storageTotalText: String {
-        gigabytes(storageTotal, unit: 1_000_000_000)
+        gigabytes(storageTotal, unit: storageGB)
     }
 
     var storageAvailableText: String {
-        gigabytes(storageAvailable, unit: 1_000_000_000)
+        gigabytes(storageAvailable, unit: storageGB)
     }
 
     var storagePercent: Double {
@@ -269,7 +274,7 @@ struct ProcessSnapshot: Sendable {
                 AppUsage(name: $0.key, value: "\(Int((100 * $0.value / available).rounded()))%")
             },
             memory: memory.sorted { $0.value > $1.value }.prefix(3).map {
-                AppUsage(name: $0.key, value: gigabytes($0.value, unit: 1_073_741_824, locale: locale))
+                AppUsage(name: $0.key, value: gigabytes($0.value, unit: memoryGB, locale: locale))
             }
         )
     }
@@ -381,6 +386,7 @@ final class StatsModel: ObservableObject {
     private let defaults: UserDefaults
     private var claudeTask: Task<Void, Never>?
     private var topAppsTask: Task<Void, Never>?
+    private var timer: Timer?
     private var previousCPU: host_cpu_load_info_data_t?
     private let ramTotal = ProcessInfo.processInfo.physicalMemory
     private var lastStorageRead = -Double.infinity
@@ -396,7 +402,6 @@ final class StatsModel: ObservableObject {
         cachedStrip = image
         return image
     }
-    private var timer: Timer?
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -607,7 +612,6 @@ final class CorePeekApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel = nil
         model.isPanelOpen = false
     }
-
 }
 
 struct Dashboard: View {
@@ -669,10 +673,7 @@ struct Dashboard: View {
 
     private func loadTile(_ title: String, symbol: String, percent: Double, detail: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                LoadRing(symbol: symbol, percent: percent)
-                Spacer()
-            }
+            LoadRing(symbol: symbol, percent: percent)
             Spacer(minLength: 0)
             Text("\(Int(percent))%")
                 .font(.system(size: 28, weight: .semibold))
@@ -745,45 +746,39 @@ struct Dashboard: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var claudeTile: some View {
+    private func diskHeader(_ title: String, detail: String, trailing: String?) -> some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 1) {
-                Text("Claude").font(.system(size: 13, weight: .semibold))
-                Text(claudeText)
+                Text(title).font(.system(size: 13, weight: .semibold))
+                Text(detail)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            if let storage = model.claudeStorage {
-                Text("\(gigabytes(storage.cache, unit: 1_000_000_000)) cache")
+            if let trailing {
+                Text(trailing)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(14)
-        .glassEffect(.regular, in: shape)
-        .accessibilityElement(children: .combine)
+    }
+
+    private var claudeTile: some View {
+        diskHeader("Claude", detail: claudeText, trailing: model.claudeStorage.map { "\(gigabytes($0.cache, unit: storageGB)) cache" })
+            .padding(14)
+            .glassEffect(.regular, in: shape)
+            .accessibilityElement(children: .combine)
     }
 
     private var claudeText: String {
-        if let storage = model.claudeStorage { return "\(gigabytes(storage.total, unit: 1_000_000_000)) on disk" }
+        if let storage = model.claudeStorage { return "\(gigabytes(storage.total, unit: storageGB)) on disk" }
         return model.claudeStorageDate == nil ? "Measuring…" : "No data found"
     }
 
     private func storageTile(_ stats: SystemStats) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Storage").font(.system(size: 13, weight: .semibold))
-                    Text("\(stats.storageUsedText) of \(stats.storageTotalText)")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Text("\(stats.storageAvailableText) free")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
+            diskHeader(
+                "Storage", detail: "\(stats.storageUsedText) of \(stats.storageTotalText)", trailing: "\(stats.storageAvailableText) free")
             HStack(spacing: 10) {
                 Image(systemName: "internaldrive")
                     .font(.system(size: 13, weight: .medium))
@@ -792,7 +787,7 @@ struct Dashboard: View {
                     ZStack(alignment: .leading) {
                         Capsule().fill(.primary.opacity(0.14))
                         Capsule().fill(loadColor(stats.storagePercent))
-                            .frame(width: area.size.width * min(max(stats.storagePercent / 100, 0), 1))
+                            .frame(width: area.size.width * fraction(stats.storagePercent))
                     }
                 }
                 .frame(height: 6)
