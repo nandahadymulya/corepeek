@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs CorePeek from the latest GitHub release. If it is already installed, replaces that copy in place.
+# Installs, updates or repairs CorePeek.
 set -eu
 
 main() {
@@ -33,7 +33,6 @@ main() {
   echo "CorePeek is in $(dirname "$app") and runs in your menu bar."
 }
 
-# The copy that runs now, else one in the usual folders, else one that Spotlight knows.
 installed_app() {
   {
     ps -axo comm= | sed -n 's#/Contents/MacOS/CorePeek$##p'

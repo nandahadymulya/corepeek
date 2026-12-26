@@ -14,7 +14,7 @@ private let english = Locale(identifier: "en_US")
         vm.purgeable_count = 10
         vm.wire_count = 20
         vm.compressor_page_count = 30
-        vm.external_page_count = 500  // file cache
+        vm.external_page_count = 500
         vm.inactive_count = 400
         #expect(memoryUsed(vm, pageSize: 1000, total: 1_000_000) == 140_000)
     }
@@ -171,7 +171,6 @@ private let english = Locale(identifier: "en_US")
 }
 
 @Suite struct ClaudeStorageTests {
-    /// A home folder that is gone when the test ends.
     private final class Home {
         let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         deinit { try? FileManager.default.removeItem(at: url) }
@@ -216,41 +215,147 @@ private let english = Locale(identifier: "en_US")
         #expect(ClaudeStorage.measure(home: home.url)?.total == 4096)
     }
 
+    @Test func followsAClaudeFolderThatIsItselfALink() throws {
+        let home = Home()
+        try home.add("dotfiles/claude/a", blocks: 1)
+        try FileManager.default.createSymbolicLink(
+            at: home.url.appending(path: ".claude"), withDestinationURL: home.url.appending(path: "dotfiles/claude"))
+        #expect(ClaudeStorage.measure(home: home.url)?.total == 4096)
+    }
+
+    @Test(arguments: [
+        (".local/share/claude", ".claude/share"), (".claude", "Library/Application Support/Claude/code"),
+        (".claude", ".local/share/claude"),
+    ])
+    func countsAFolderOnceWhenAnotherOneLinksToIt(link: String, target: String) throws {
+        let home = Home()
+        try home.add(target + "/a", blocks: 1)
+        let linkURL = home.url.appending(path: link)
+        try FileManager.default.createDirectory(at: linkURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: linkURL, withDestinationURL: home.url.appending(path: target))
+        #expect(ClaudeStorage.measure(home: home.url)?.total == 4096)
+    }
+
     @Test func isMissingOnAMacWithoutClaude() throws {
         let home = Home()
         try home.add("Documents/big", blocks: 1)
         #expect(ClaudeStorage.measure(home: home.url) == nil)
     }
+}
 
-    @Test func stopsWhenThePanelCloses() async throws {
-        let home = Home()
-        try home.add(".claude/a", blocks: 1)
-        let task = Task {
-            while !Task.isCancelled { await Task.yield() }
-            return ClaudeStorage.measure(home: home.url)
+@Suite struct ClaudeReadingTests {
+    private let folder = Folder()
+
+    @Test func isRememberedInAFile() throws {
+        #expect(ClaudeReading.load(from: folder.url) == nil)
+        let reading = ClaudeReading(storage: ClaudeStorage(total: 2, cache: 1), date: Date(timeIntervalSince1970: 1000))
+        try reading.save(to: folder.url)
+        #expect(ClaudeReading.load(from: folder.url) == reading)
+    }
+
+    @Test func remembersThatThereIsNoClaudeData() throws {
+        try ClaudeReading(storage: nil, date: Date()).save(to: folder.url)
+        let reading = try #require(ClaudeReading.load(from: folder.url))
+        #expect(reading.storage == nil)
+    }
+
+    @Test func ignoresADamagedFile() throws {
+        try ClaudeReading(storage: nil, date: Date()).save(to: folder.url)
+        for file in try FileManager.default.contentsOfDirectory(at: folder.url, includingPropertiesForKeys: nil) {
+            try Data("{".utf8).write(to: file)
         }
-        task.cancel()
-        #expect(await task.value == nil)
+        #expect(ClaudeReading.load(from: folder.url) == nil)
+    }
+
+    @Test(arguments: [(0.0, true), (590, true), (610, false), (-60, false)])
+    func lastsTenMinutes(age: TimeInterval, isFresh: Bool) {
+        #expect(ClaudeReading(storage: nil, date: Date(timeIntervalSinceNow: -age)).isFresh == isFresh)
+    }
+
+    @Test func onlyOneProcessMeasuresAtATime() throws {
+        let home = Folder()
+        try FileManager.default.createDirectory(at: home.url.appending(path: ".claude"), withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 4096).write(to: home.url.appending(path: ".claude/a"))
+
+        let other = open(folder.url.path, O_RDONLY)
+        #expect(flock(other, LOCK_EX) == 0)
+        ClaudeReading.update(in: folder.url, home: home.url)
+        #expect(ClaudeReading.load(from: folder.url) == nil)
+
+        close(other)
+        ClaudeReading.update(in: folder.url, home: home.url)
+        #expect(ClaudeReading.load(from: folder.url)?.storage == ClaudeStorage(total: 4096, cache: 0))
     }
 }
 
-@MainActor @Suite struct SettingsTests {
-    @Test func claudeStorageIsOffUntilSomeoneTurnsItOnAndIsRemembered() throws {
-        let name = "CorePeekTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
+private final class Folder {
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    init() { try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+    deinit { try? FileManager.default.removeItem(at: url) }
+}
 
-        let model = StatsModel(defaults: defaults)
-        #expect(!model.showsClaudeStorage)
-        #expect(model.showsTopApps)
+@MainActor @Suite final class StatsModelTests {
+    private let name = "CorePeekTests.\(UUID().uuidString)"
+    private let folder = Folder()
+    private var measurements = 0
+    private var defaults: UserDefaults { UserDefaults(suiteName: name)! }
 
+    deinit { UserDefaults.standard.removePersistentDomain(forName: name) }
+
+    private func model(cpuPercent: Double = 0) -> StatsModel {
+        StatsModel(defaults: defaults, cpuPercent: cpuPercent, claudeFolder: folder.url) {
+            self.measurements += 1
+        }
+    }
+
+    @Test func claudeStorageIsOffUntilSomeoneTurnsItOnAndIsRemembered() {
+        let first = model()
+        #expect(!first.showsClaudeStorage)
+        #expect(first.showsTopApps)
+        first.showsClaudeStorage = true
+        #expect(model().showsClaudeStorage)
+    }
+
+    @Test func startsWithTheCPUOfTheMenuBar() {
+        #expect(model(cpuPercent: 42).stats.cpuPercent == 42)
+    }
+
+    @Test func aFreshReadingIsShownWithoutMeasuring() throws {
+        defaults.set(true, forKey: "showsClaudeStorage")
+        let reading = ClaudeReading(storage: ClaudeStorage(total: 2, cache: 1), date: Date())
+        try reading.save(to: folder.url)
+        let model = model()
+        model.isPanelOpen = true
+        #expect(model.claudeReading == reading)
+        #expect(measurements == 0)
+    }
+
+    @Test func anOldReadingIsShownWhileANewOneIsMade() throws {
+        defaults.set(true, forKey: "showsClaudeStorage")
+        try ClaudeReading(storage: ClaudeStorage(total: 2, cache: 1), date: .distantPast).save(to: folder.url)
+        let model = model()
+        model.isPanelOpen = true
+        #expect(model.claudeReading?.storage?.total == 2)
+        #expect(measurements == 1)
+
+        try ClaudeReading(storage: ClaudeStorage(total: 3, cache: 1), date: Date()).save(to: folder.url)
+        model.refresh()
+        #expect(model.claudeReading?.storage?.total == 3)
+        #expect(measurements == 1)
+    }
+
+    @Test func measuresOnlyWhenClaudeStorageIsOnAndThePanelIsOpen() {
+        let model = model()
         model.showsClaudeStorage = true
-        #expect(StatsModel(defaults: defaults).showsClaudeStorage)
+        model.isPanelOpen = false
+        #expect(measurements == 0)
+        model.isPanelOpen = true
+        #expect(measurements == 1)
     }
 }
 
 @Test func macOSStartsTheAppInItsMemorySavingMode() throws {
-    let plist = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../Info.plist")
+    let plist = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Info.plist")
     let info = try #require(NSDictionary(contentsOf: plist))
     #expect((info["LSEnvironment"] as? [String: String])?["MallocSpaceEfficient"] == "1")
 }

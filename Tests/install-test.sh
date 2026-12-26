@@ -1,6 +1,5 @@
 #!/bin/sh
-# Runs install.sh against a fake release, with fake system commands, in a temporary folder.
-# shellcheck disable=SC2016 # The fake commands expand their variables when they run.
+# shellcheck disable=SC2016
 set -eu
 repo=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
@@ -26,7 +25,6 @@ ditto -ck --keepParent "$app" "$tmp/release/CorePeek.zip"
 
 old_copy() { mkdir -p "$1/Contents"; echo old > "$1/Contents/old"; }
 
-# Starts with an empty Mac: $mac holds its Applications and home folders.
 new_mac() { mac=$tmp/mac; rm -rf "$mac"; mkdir -p "$mac/Applications" "$mac/home/Applications" "$mac/Tools"; }
 
 install() {
@@ -35,7 +33,7 @@ install() {
   HOME=$mac/home PATH=$tmp/bin:$PATH sh "$tmp/install.sh" >"$tmp/log" 2>&1
 }
 
-# check <name> <folder>: exactly one CorePeek, in that folder, and it is the new one
+# check <name> <folder>
 check() {
   copies=$(find "$mac" -name CorePeek.app)
   if [ "$copies" = "$mac/$2/CorePeek.app" ] && [ ! -e "$copies/Contents/old" ] && [ -x "$copies/Contents/MacOS/CorePeek" ]; then
@@ -57,7 +55,6 @@ check "repairs the copy that runs now" Tools
 new_mac; old_copy "$mac/Tools/CorePeek.app"; FOUND=$mac/Tools/CorePeek.app; export FOUND; install; unset FOUND
 check "repairs a copy that Spotlight knows" Tools
 
-# refuses <name>: the installer stops and leaves the old copy alone
 refuses() {
   if install; then echo "FAIL $1: did not stop"; failed=1
   elif [ -e "$mac/Applications/CorePeek.app/Contents/old" ]; then echo "ok   $1"

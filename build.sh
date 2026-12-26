@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds a small release CorePeek.app for Apple silicon and Intel. Usage: ./build.sh [version]
+# Usage: ./build.sh [version]
 set -eu
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)

@@ -7,7 +7,7 @@
     <key>CFBundleIdentifier</key><string>local.corepeek.app</string>
     <key>CFBundleName</key><string>CorePeek</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <!-- The memory-saving mode of macOS. It cuts the memory use by about a third. -->
+    <!-- Cuts memory use by about a third. -->
     <key>LSEnvironment</key><dict><key>MallocSpaceEfficient</key><string>1</string></dict>
     <key>LSMinimumSystemVersion</key><string>26.0</string>
     <key>LSUIElement</key><true/>

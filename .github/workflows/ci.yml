@@ -26,7 +26,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Lint
-        run: swift format lint --strict CorePeek.swift Package.swift Tests/*.swift
+        run: swift format lint --strict --recursive Package.swift Sources Tests
       - name: Test the app
         run: swift test
       - name: Test the installer

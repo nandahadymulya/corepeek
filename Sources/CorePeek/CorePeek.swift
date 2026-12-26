@@ -8,11 +8,14 @@ enum LoadLevel {
     case normal, high, critical
 
     init(_ percent: Double) {
-        self = percent >= 95 ? .critical : percent >= 85 ? .high : .normal
+        switch percent {
+        case 95...: self = .critical
+        case 85...: self = .high
+        default: self = .normal
+        }
     }
 }
 
-/// A percentage as a part of 1, never outside what a gauge can show.
 private func fraction(_ percent: Double) -> Double { min(max(percent / 100, 0), 1) }
 
 struct MenuBarGauge {
@@ -21,7 +24,6 @@ struct MenuBarGauge {
     let value: Double
     private let tickCount = 18
 
-    /// One color like the system's own icons, until a value needs attention.
     private var nsLoadColor: NSColor {
         switch LoadLevel(value) {
         case .normal: .labelColor
@@ -30,7 +32,6 @@ struct MenuBarGauge {
         }
     }
 
-    /// What a value changes in the picture. Drawing is most of the app's work, so it happens only when this changes.
     struct Look: Equatable {
         let activeTicks: Int
         let level: LoadLevel
@@ -92,7 +93,6 @@ struct MenuBarGauge {
     }
 }
 
-/// A round Control Center icon with its load drawn around it.
 struct LoadRing: View {
     let symbol: String
     let percent: Double
@@ -112,7 +112,6 @@ struct LoadRing: View {
     }
 }
 
-/// Quiet until a value needs attention.
 private func loadColor(_ percent: Double) -> Color {
     switch LoadLevel(percent) {
     case .normal: .accentColor
@@ -121,23 +120,20 @@ private func loadColor(_ percent: Double) -> Color {
     }
 }
 
-/// Memory counts in 1024s and storage in 1000s, as macOS does.
+// macOS counts memory in 1024s and storage in 1000s.
 private let memoryGB: Double = 1_073_741_824
 private let storageGB: Double = 1_000_000_000
 
-/// Always GB, so the numbers compare at a glance.
 func gigabytes(_ bytes: UInt64, unit: Double, locale: Locale = .current) -> String {
     (Double(bytes) / unit).formatted(.number.precision(.fractionLength(0...1)).locale(locale)) + " GB"
 }
 
-/// Like "Memory Used" in Activity Monitor: app, wired and compressed memory, without the file cache.
 func memoryUsed(_ vm: vm_statistics64, pageSize: UInt64, total: UInt64) -> UInt64 {
     let anonymous = UInt64(vm.internal_page_count)
     let appPages = anonymous - min(anonymous, UInt64(vm.purgeable_count))
     return min(total, (appPages + UInt64(vm.wire_count) + UInt64(vm.compressor_page_count)) * pageSize)
 }
 
-/// The share of time the cores were busy between two readings.
 func cpuPercent(from old: host_cpu_load_info_data_t, to new: host_cpu_load_info_data_t) -> Double? {
     let (old, new) = (old.cpu_ticks, new.cpu_ticks)
     let busy = Double(new.0 &- old.0) + Double(new.1 &- old.1) + Double(new.3 &- old.3)
@@ -199,13 +195,11 @@ struct AppUsage: Equatable, Identifiable {
     var id: String { name }
 }
 
-/// The three apps that use the most CPU and memory. Helpers count toward the app they work for.
 struct TopApps {
     var cpu: [AppUsage] = []
     var memory: [AppUsage] = []
 }
 
-/// One reading of every process. CPU use is the difference between two of them.
 struct ProcessSnapshot: Sendable {
     private struct Entry {
         let app: String
@@ -217,11 +211,11 @@ struct ProcessSnapshot: Sendable {
     private let time: TimeInterval
 
     private typealias ResponsiblePID = @convention(c) (pid_t) -> pid_t
-    /// Not in the public headers. Without it, helpers show under their own names.
+    // Private API: without it, helpers show under their own names.
     private static let responsiblePID = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_get_pid_responsible_for_pid")
         .map { unsafeBitCast($0, to: ResponsiblePID.self) }
 
-    /// Uses `ps` because an app can't read the CPU time of system processes itself.
+    // An app can't read the CPU time of system processes itself.
     init?() {
         let ps = Process()
         let output = Pipe()
@@ -238,7 +232,6 @@ struct ProcessSnapshot: Sendable {
             owner: { Self.responsiblePID?($0) ?? $0 }, footprint: Self.footprint)
     }
 
-    /// `psOutput` has the process number, CPU time, resident kilobytes and path on each line.
     init(psOutput: String, time: TimeInterval, owner: (pid_t) -> pid_t, footprint: (pid_t) -> UInt64?) {
         self.time = time
         let rows = psOutput.split(separator: "\n").compactMap { line -> (pid: pid_t, fields: [Substring])? in
@@ -267,7 +260,6 @@ struct ProcessSnapshot: Sendable {
                 cpu[entry.app, default: 0] += max(entry.cpuSeconds - (previous.entries[pid]?.cpuSeconds ?? 0), 0)
             }
         }
-        // A share of all cores, so the list adds up to the CPU tile.
         let available = (time - (previous?.time ?? 0)) * Double(cores)
         return TopApps(
             cpu: cpu.sorted { $0.value > $1.value }.prefix(3).map {
@@ -279,14 +271,12 @@ struct ProcessSnapshot: Sendable {
         )
     }
 
-    /// "Safari" for anything inside Safari.app, else the name of the program.
     private static func appName(_ path: Substring) -> String {
         let parts = path.split(separator: "/")
         if let app = parts.first(where: { $0.hasSuffix(".app") }) { return String(app.dropLast(4)) }
         return String(parts.last ?? path).trimmingCharacters(in: .whitespaces)
     }
 
-    /// The "Memory" column of Activity Monitor. Only readable for the user's own processes.
     private static func footprint(of pid: pid_t) -> UInt64? {
         var usage = rusage_info_v4()
         let result = withUnsafeMutablePointer(to: &usage) {
@@ -296,8 +286,7 @@ struct ProcessSnapshot: Sendable {
     }
 }
 
-/// The disk space that the Claude app and Claude Code use.
-struct ClaudeStorage: Equatable {
+struct ClaudeStorage: Codable, Equatable {
     var total: UInt64 = 0
     var cache: UInt64 = 0
 
@@ -314,23 +303,23 @@ struct ClaudeStorage: Equatable {
     private static let folders =
         [".claude", ".local/share/claude", "Library/Application Support/Claude", "Library/Logs/Claude"] + caches.dropFirst()
 
-    /// Opens a folder, but not a link to one.
-    private static let folderOnly = O_RDONLY | O_DIRECTORY | O_NOFOLLOW
-
-    /// Only looks at file sizes. Nil when there is no Claude data, or when the task is cancelled.
     static func measure(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> ClaudeStorage? {
         var storage = ClaudeStorage()
         var found = false
-        for folder in folders {
-            let descriptor = open(home.appending(path: folder).path, folderOnly)
+        let paths = folders.map { home.appending(path: $0).resolvingSymlinksInPath().path }
+        for (index, folder) in folders.enumerated() {
+            let path = paths[index]
+            let isInsideAnother = paths.contains { path.hasPrefix($0 + "/") }
+            guard !isInsideAnother, !paths[..<index].contains(path) else { continue }
+            let descriptor = open(path, O_RDONLY | O_DIRECTORY)
             guard descriptor >= 0 else { continue }
             found = true
             storage.add(folder, descriptor)
         }
-        return found && !Task.isCancelled ? storage : nil
+        return found ? storage : nil
     }
 
-    /// Reads one file at a time. The cache can hold 90,000 files in one folder, and a list of them would take tens of megabytes.
+    // One file at a time: a folder here can hold 90,000 files.
     private mutating func add(_ folder: String, _ descriptor: Int32, insideCache: Bool = false) {
         let isCache = insideCache || Self.caches.contains(folder)
         guard let directory = fdopendir(descriptor) else {
@@ -338,7 +327,7 @@ struct ClaudeStorage: Equatable {
             return
         }
         defer { closedir(directory) }
-        while !Task.isCancelled, let entry = readdir(directory) {
+        while let entry = readdir(directory) {
             let name = UnsafeRawPointer(entry).advanced(by: MemoryLayout<dirent>.offset(of: \.d_name)!).assumingMemoryBound(to: CChar.self)
             guard strcmp(name, ".") != 0, strcmp(name, "..") != 0 else { continue }
             var info = stat()
@@ -349,13 +338,42 @@ struct ClaudeStorage: Equatable {
                 total += size
                 if isCache { cache += size }
             case S_IFDIR:
-                let child = openat(descriptor, name, Self.folderOnly)
+                let child = openat(descriptor, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
                 guard child >= 0 else { continue }
                 add(folder + "/" + String(cString: name), child, insideCache: isCache)
             default: break
             }
         }
     }
+}
+
+// Kept in a file, because the panel's process ends when the panel closes.
+struct ClaudeReading: Codable, Equatable {
+    let storage: ClaudeStorage?
+    let date: Date
+
+    static let defaultFolder = URL.cachesDirectory.appending(path: Bundle.main.bundleIdentifier ?? "CorePeek")
+
+    var isFresh: Bool { (0..<600).contains(Date().timeIntervalSince(date)) }
+
+    static func load(from folder: URL) -> ClaudeReading? {
+        (try? Data(contentsOf: file(in: folder))).flatMap { try? JSONDecoder().decode(ClaudeReading.self, from: $0) }
+    }
+
+    func save(to folder: URL) throws {
+        try JSONEncoder().encode(self).write(to: Self.file(in: folder), options: .atomic)
+    }
+
+    static func update(in folder: URL = defaultFolder, home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let lock = open(folder.path, O_RDONLY)
+        guard lock >= 0 else { return }
+        defer { close(lock) }
+        guard flock(lock, LOCK_EX | LOCK_NB) == 0 else { return }
+        try? ClaudeReading(storage: .measure(home: home), date: Date()).save(to: folder)
+    }
+
+    private static func file(in folder: URL) -> URL { folder.appending(path: "claude-storage.json") }
 }
 
 @MainActor
@@ -370,7 +388,7 @@ final class LoginItem: ObservableObject {
             NSLog("CorePeek could not change its login item: \(error)")
         }
         isOn = service.status == .enabled
-        // macOS keeps an item off that the user once turned off in System Settings.
+        // macOS keeps an item off that was once turned off in System Settings.
         if on && !isOn { SMAppService.openSystemSettingsLoginItems() }
     }
 }
@@ -379,8 +397,7 @@ final class LoginItem: ObservableObject {
 final class StatsModel: ObservableObject {
     @Published private(set) var stats = SystemStats()
     @Published private(set) var topApps = TopApps()
-    @Published private(set) var claudeStorage: ClaudeStorage?
-    @Published private(set) var claudeStorageDate: Date?
+    @Published private(set) var claudeReading: ClaudeReading?
     @Published var showsTopApps: Bool {
         didSet {
             defaults.set(showsTopApps, forKey: "showsTopApps")
@@ -390,17 +407,18 @@ final class StatsModel: ObservableObject {
     @Published var showsClaudeStorage: Bool {
         didSet {
             defaults.set(showsClaudeStorage, forKey: "showsClaudeStorage")
-            updateClaudeTask()
+            updateClaude()
         }
     }
-    var isPanelOpen = false {
+    @Published var isPanelOpen = false {
         didSet {
             updateTopAppsTask()
-            updateClaudeTask()
+            updateClaude()
         }
     }
     private let defaults: UserDefaults
-    private var claudeTask: Task<Void, Never>?
+    private let claudeFolder: URL
+    private let measureClaude: () -> Void
     private var topAppsTask: Task<Void, Never>?
     private var timer: Timer?
     private var previousCPU: host_cpu_load_info_data_t?
@@ -419,17 +437,22 @@ final class StatsModel: ObservableObject {
         return image
     }
 
-    init(defaults: UserDefaults = .standard) {
+    init(
+        defaults: UserDefaults = .standard, cpuPercent: Double = 0, claudeFolder: URL = ClaudeReading.defaultFolder,
+        measureClaude: @escaping () -> Void = { try? CorePeek.process(.measureClaude, quality: .utility).run() }
+    ) {
         self.defaults = defaults
+        self.claudeFolder = claudeFolder
+        self.measureClaude = measureClaude
         showsTopApps = defaults.object(forKey: "showsTopApps") as? Bool ?? true
         showsClaudeStorage = defaults.bool(forKey: "showsClaudeStorage")
+        stats.cpuPercent = cpuPercent
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
     }
 
-    /// Runs only while the panel is open, to keep CorePeek light.
     private func updateTopAppsTask() {
         topAppsTask?.cancel()
         topAppsTask = nil
@@ -447,25 +470,19 @@ final class StatsModel: ObservableObject {
         }
     }
 
-    /// There can be over 100,000 files, so one reading lasts ten minutes and closing the panel stops it.
-    private func updateClaudeTask() {
-        claudeTask?.cancel()
-        claudeTask = nil
+    private func updateClaude() {
         guard isPanelOpen, showsClaudeStorage else { return }
-        if let claudeStorageDate, Date().timeIntervalSince(claudeStorageDate) < 600 { return }
-        claudeTask = Task.detached(priority: .utility) { [weak self] in
-            let storage = ClaudeStorage.measure()
-            await self?.finishClaudeTask(storage)
-        }
+        loadClaudeReading()
+        if claudeReading?.isFresh != true { measureClaude() }
     }
 
-    private func finishClaudeTask(_ storage: ClaudeStorage?) {
-        guard !Task.isCancelled else { return }
-        claudeStorage = storage
-        claudeStorageDate = Date()
+    private func loadClaudeReading() {
+        guard let reading = ClaudeReading.load(from: claudeFolder), reading != claudeReading else { return }
+        claudeReading = reading
     }
 
-    private func refresh() {
+    func refresh() {
+        if isPanelOpen, showsClaudeStorage { loadClaudeReading() }
         var next = stats
         next.cpuPercent = readCPU()
         next.ramTotal = ramTotal
@@ -490,7 +507,7 @@ final class StatsModel: ObservableObject {
         }
         guard result == KERN_SUCCESS else { return stats.cpuPercent }
         defer { previousCPU = sample }
-        guard let previousCPU else { return 0 }
+        guard let previousCPU else { return stats.cpuPercent }
         return cpuPercent(from: previousCPU, to: sample) ?? stats.cpuPercent
     }
 
@@ -523,36 +540,112 @@ final class StatsModel: ObservableObject {
     }
 }
 
-private final class DashboardPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-    override func cancelOperation(_ sender: Any?) { close() }
-}
-
+// The panel runs in its own process, so its memory is free again as soon as it closes.
 @main
 @MainActor
-final class CorePeekApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
+enum CorePeek {
+    enum Mode: String {
+        case panel = "--panel"
+        case measureClaude = "--measure-claude"
+    }
+
+    static let quitStatus: Int32 = 10
+    private static var delegate: NSApplicationDelegate?
+
+    static func main() {
+        let arguments = CommandLine.arguments.dropFirst()
+        switch arguments.first.flatMap(Mode.init) {
+        case .measureClaude:
+            alarm(600)
+            ClaudeReading.update()
+        case .panel:
+            run(PanelApp(cpuPercent: arguments.dropFirst().first.flatMap(Double.init) ?? 0))
+        case nil:
+            if let id = Bundle.main.bundleIdentifier,
+                NSRunningApplication.runningApplications(withBundleIdentifier: id).contains(where: { $0 != .current })
+            {
+                return
+            }
+            run(MenuBarApp())
+        }
+    }
+
+    nonisolated static func process(_ mode: Mode, _ arguments: [String] = [], quality: QualityOfService) -> Process {
+        let process = Process()
+        process.executableURL = Bundle.main.executableURL
+        process.arguments = [mode.rawValue] + arguments
+        process.qualityOfService = quality
+        return process
+    }
+
+    private static func run(_ delegate: NSApplicationDelegate) {
+        Self.delegate = delegate
+        NSApplication.shared.delegate = delegate
+        NSApplication.shared.run()
+    }
+}
+
+// The menu bar's side of the panel process. The panel shows at a position, hides, and says when it is hidden.
+@MainActor
+final class PanelProcess {
+    private let input = Pipe()
+    private let output = Pipe()
+    private let process: Process
+    private(set) var isShown = false
+
+    init?(cpuPercent: Double, onHide: @escaping @MainActor () -> Void, onExit: @escaping @MainActor (PanelProcess, Int32) -> Void) {
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        process = CorePeek.process(.panel, ["\(cpuPercent)"], quality: .userInteractive)
+        process.standardInput = input
+        process.standardOutput = output
+        process.terminationHandler = { [weak self] process in
+            let status = process.terminationStatus
+            Task { @MainActor in
+                if let self { onExit(self, status) }
+            }
+        }
+        do { try process.run() } catch { return nil }
+        output.fileHandleForReading.readabilityHandler = { [weak self] output in
+            guard !output.availableData.isEmpty else {
+                output.readabilityHandler = nil
+                return
+            }
+            Task { @MainActor in
+                self?.isShown = false
+                onHide()
+            }
+        }
+    }
+
+    func show(at anchor: NSPoint) -> Bool {
+        isShown = send(NSStringFromPoint(anchor))
+        return isShown
+    }
+
+    func hide() { _ = send(PanelApp.hideCommand) }
+
+    func end() { try? input.fileHandleForWriting.close() }
+
+    private func send(_ command: String) -> Bool {
+        (try? input.fileHandleForWriting.write(contentsOf: Data((command + "\n").utf8))) != nil
+    }
+}
+
+@MainActor
+final class MenuBarApp: NSObject, NSApplicationDelegate {
     private let model = StatsModel()
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var observation: AnyCancellable?
-    private var panel: DashboardPanel?
-
-    static func main() {
-        // Never two at once, for example when a second copy is opened.
-        if let id = Bundle.main.bundleIdentifier,
-            NSRunningApplication.runningApplications(withBundleIdentifier: id).contains(where: { $0 != .current })
-        {
-            return
-        }
-        let app = NSApplication.shared
-        let delegate = CorePeekApp()
-        app.delegate = delegate
-        withExtendedLifetime(delegate) { app.run() }
-    }
+    private var panel: PanelProcess?
+    private var panelHidden = -Double.infinity
+    private var panelEnd: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         guard let button = item.button else { return }
         button.target = self
         button.action = #selector(toggle)
+        button.addTrackingArea(
+            NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
         updateButton()
         observation = model.$stats.dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in
             self?.updateButton()
@@ -571,66 +664,166 @@ final class CorePeekApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         button.setAccessibilityLabel(label)
     }
 
+    // Starting the panel takes a moment, so it already starts when the pointer reaches the icon.
+    @objc(mouseEntered:) private func mouseEntered(with event: NSEvent) {
+        if panel == nil { preparePanel() }
+        if panel?.isShown == false { endPanelLater() }
+    }
+
     @objc private func toggle() {
-        if let panel {
-            panel.close()
+        if let panel, panel.isShown {
+            panel.hide()
             return
         }
-        guard let button = item.button, let window = button.window,
-            let screen = window.screen
-        else { return }
-        let anchor = window.convertToScreen(button.convert(button.bounds, to: nil))
+        // The click that closes the panel must not open it again.
+        guard ProcessInfo.processInfo.systemUptime - panelHidden > 0.45 else { return }
+        guard let button = item.button, let window = button.window else { return }
+        let rect = window.convertToScreen(button.convert(button.bounds, to: nil))
+        let anchor = NSPoint(x: rect.midX, y: rect.minY)
+        if panel?.show(at: anchor) != true {
+            preparePanel()
+            guard panel?.show(at: anchor) == true else { return }
+        }
+        panelEnd?.cancel()
+        DispatchQueue.main.async { button.highlight(self.panel?.isShown == true) }
+    }
+
+    private func preparePanel() {
+        panel = PanelProcess(
+            cpuPercent: model.stats.cpuPercent, onHide: { [weak self] in self?.panelDidHide() },
+            onExit: { [weak self] in self?.panelDidExit($0, status: $1) })
+    }
+
+    // Kept for a moment, so quick clicks reuse one process.
+    private func endPanelLater() {
+        panelEnd?.cancel()
+        panelEnd = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled, let self, panel?.isShown == false else { return }
+            panel?.end()
+            panel = nil
+        }
+    }
+
+    private func panelDidHide() {
+        panelHidden = ProcessInfo.processInfo.systemUptime
+        item.button?.highlight(false)
+        endPanelLater()
+    }
+
+    private func panelDidExit(_ process: PanelProcess, status: Int32) {
+        if status == CorePeek.quitStatus { NSApp.terminate(nil) }
+        guard process === panel else { return }
+        panel = nil
+        item.button?.highlight(false)
+    }
+}
+
+private final class DashboardPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    var onCancel: () -> Void = {}
+    override func cancelOperation(_ sender: Any?) { onCancel() }
+}
+
+@MainActor
+final class PanelApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    static let hideCommand = "hide"
+    private let model: StatsModel
+    private let panel = DashboardPanel(
+        contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    private var size = NSSize.zero
+    private var isHiding = false
+
+    init(cpuPercent: Double) {
+        model = StatsModel(cpuPercent: cpuPercent)
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
         let content = NSHostingController(
             rootView: Dashboard(model: model) { [weak self] in
                 self?.resizePanel(to: $0)
             })
-        let size = content.view.fittingSize
+        size = content.view.fittingSize
         content.sizingOptions = []
-        let bounds = screen.visibleFrame
-        let x = min(
-            max(anchor.midX - size.width / 2, bounds.minX + 6),
-            bounds.maxX - size.width - 6)
-        let top = min(anchor.minY, bounds.maxY) - 3
-        let rect = NSRect(x: x.rounded(), y: top - size.height, width: size.width, height: size.height)
-        let popup = DashboardPanel(
-            contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered, defer: false)
-        popup.isOpaque = false
-        popup.backgroundColor = .clear
-        popup.hasShadow = false  // The glass draws its own.
-        popup.level = .popUpMenu
-        popup.hidesOnDeactivate = false
-        popup.delegate = self
-        popup.contentViewController = content
-        popup.setFrame(rect, display: false)
-        panel = popup
-        model.isPanelOpen = true
-        popup.makeKeyAndOrderFront(nil)
-        popup.makeFirstResponder(nil)  // No button starts out highlighted. Tab still reaches them.
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.level = .popUpMenu
+        panel.hidesOnDeactivate = false
+        panel.contentViewController = content
+        panel.onCancel = { [weak self] in self?.hide() }
+        panel.delegate = self
+        panel.setContentSize(size)
+        listenToMenuBar()
     }
 
-    /// Keeps the top edge under the menu bar when a page or a tile changes the height.
+    private func listenToMenuBar() {
+        FileHandle.standardInput.readabilityHandler = { [weak self] input in
+            let commands = String(decoding: input.availableData, as: UTF8.self)
+            guard !commands.isEmpty else { exit(0) }
+            DispatchQueue.main.async {
+                for command in commands.split(separator: "\n") { self?.receive(String(command)) }
+            }
+        }
+    }
+
+    private func receive(_ command: String) {
+        if command == Self.hideCommand { hide() } else { show(at: NSPointFromString(command)) }
+    }
+
+    private func show(at anchor: NSPoint) {
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(anchor) }) ?? NSScreen.main else { exit(1) }
+        isHiding = false
+        let bounds = screen.visibleFrame
+        let x = min(
+            max(anchor.x - size.width / 2, bounds.minX + 6),
+            bounds.maxX - size.width - 6)
+        let top = min(anchor.y, bounds.maxY) - 3
+        panel.setFrame(NSRect(x: x.rounded(), y: top - size.height, width: size.width, height: size.height), display: false)
+        panel.alphaValue = 0
+        panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(nil)
+        fade(to: 1)
+        model.isPanelOpen = true
+    }
+
+    private func hide() {
+        guard panel.isVisible, !isHiding else { return }
+        isHiding = true
+        FileHandle.standardOutput.write(Data("hidden\n".utf8))
+        fade(to: 0) { [weak self] in
+            MainActor.assumeIsolated { self?.didFadeOut() }
+        }
+    }
+
+    private func didFadeOut() {
+        guard isHiding else { return }
+        isHiding = false
+        panel.orderOut(nil)
+        model.isPanelOpen = false
+    }
+
+    private func fade(to alpha: CGFloat, then finish: (@Sendable () -> Void)? = nil) {
+        NSAnimationContext.runAnimationGroup(
+            {
+                $0.duration = 0.15
+                panel.animator().alphaValue = alpha
+            }, completionHandler: finish)
+    }
+
     private func resizePanel(to height: CGFloat) {
-        guard let panel, abs(panel.frame.height - height) > 0.5 else { return }
+        size.height = height
+        guard panel.isVisible, abs(panel.frame.height - height) > 0.5 else { return }
         var frame = panel.frame
         frame.origin.y = frame.maxY - height
         frame.size.height = height
         panel.setFrame(frame, display: true)
     }
 
-    func windowDidResignKey(_ notification: Notification) {
-        panel?.close()
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        // Let go of the views too, or they keep updating while hidden.
-        panel?.contentViewController = nil
-        panel = nil
-        model.isPanelOpen = false
-    }
+    func windowDidResignKey(_ notification: Notification) { hide() }
 }
 
-/// The Claude logo as a small PNG, tinted like the other icons. Claude is a trademark of Anthropic.
+// Claude is a trademark of Anthropic.
 private let claudeLogo: NSImage = {
     let png = """
         iVBORw0KGgoAAAANSUhEUgAAADIAAAAyCAQAAAC0NkA6AAAGRUlEQVR42qXYa4xdVRUH8N+5594ZppRWSihFLSAFgq8IgfhBEMUHWESJQWqABCWEBBQNISYI\
@@ -658,12 +851,17 @@ private let claudeLogo: NSImage = {
     return image
 }()
 
+extension View {
+    fileprivate func tileGlass() -> some View {
+        glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+}
+
 struct Dashboard: View {
     @ObservedObject var model: StatsModel
     var onHeightChange: (CGFloat) -> Void = { _ in }
     @State var showsSettings = false
     private let gap: CGFloat = 10
-    private let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
 
     var body: some View {
         GlassEffectContainer(spacing: 0) {
@@ -675,7 +873,7 @@ struct Dashboard: View {
                 }
                 HStack(spacing: gap) {
                     capsuleButton(showsSettings ? "Done" : "Settings") { showsSettings.toggle() }
-                    capsuleButton("Quit CorePeek") { NSApp.terminate(nil) }
+                    capsuleButton("Quit CorePeek") { exit(CorePeek.quitStatus) }
                 }
             }
         }
@@ -688,6 +886,7 @@ struct Dashboard: View {
             onHeightChange($0)
         }
         .frame(maxHeight: .infinity, alignment: .top)
+        .onChange(of: model.isPanelOpen) { showsSettings = false }
     }
 
     @ViewBuilder private func tiles(_ stats: SystemStats) -> some View {
@@ -722,10 +921,7 @@ struct Dashboard: View {
                 if let swap {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text("Swap").font(.system(size: 11, weight: .semibold))
-                        Text(swap)
-                            .font(.system(size: 11))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                        smallText(swap)
                     }
                 }
             }
@@ -738,17 +934,14 @@ struct Dashboard: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: 152)
-        .glassEffect(.regular, in: shape)
+        .tileGlass()
         .accessibilityElement(children: .combine)
     }
 
     private func tileText(_ title: String, detail: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title).font(.system(size: 13, weight: .semibold))
-            Text(detail)
-                .font(.system(size: 11))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
+            smallText(detail)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
@@ -760,10 +953,9 @@ struct Dashboard: View {
             usageList("Top Memory", top.memory)
         }
         .padding(14)
-        .glassEffect(.regular, in: shape)
+        .tileGlass()
     }
 
-    /// Always three rows, so the panel keeps its size while the first reading comes in.
     private func usageList(_ title: String, _ apps: [AppUsage]) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title).font(.system(size: 13, weight: .semibold))
@@ -798,9 +990,8 @@ struct Dashboard: View {
         }
     }
 
-    /// Keeps its size while the first reading comes in.
     private var claudeTile: some View {
-        let storage = model.claudeStorage
+        let storage = model.claudeReading?.storage
         let other = Color.primary.opacity(storage == nil ? 0.14 : 0.45)
         func size(_ bytes: UInt64?) -> String { bytes.map { gigabytes($0, unit: storageGB) } ?? "–" }
         return diskTile(
@@ -814,8 +1005,8 @@ struct Dashboard: View {
     }
 
     private var claudeText: String {
-        if let storage = model.claudeStorage { return "\(gigabytes(storage.total, unit: storageGB)) total" }
-        return model.claudeStorageDate == nil ? "Measuring…" : "No data found"
+        guard let reading = model.claudeReading else { return "Measuring…" }
+        return reading.storage.map { "\(gigabytes($0.total, unit: storageGB)) total" } ?? "No data found"
     }
 
     private func diskTile(
@@ -835,7 +1026,7 @@ struct Dashboard: View {
             HStack { legends() }
         }
         .padding(14)
-        .glassEffect(.regular, in: shape)
+        .tileGlass()
         .accessibilityElement(children: .combine)
     }
 
@@ -878,7 +1069,7 @@ struct SettingsTile: View {
         .toggleStyle(.switch)
         .controlSize(.small)
         .padding(14)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .tileGlass()
     }
 
     private func row(_ title: String, isOn: Binding<Bool>) -> some View {

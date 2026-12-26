@@ -8,7 +8,7 @@ Fork the repository, make your change on a branch and open a pull request. Keep 
 
 ## Build
 
-Needs macOS 26 and Xcode 26 or its command line tools. The whole app is in `CorePeek.swift`.
+Needs macOS 26 and Xcode 26 or its command line tools. The whole app is in `Sources/CorePeek/CorePeek.swift`.
 
 ```sh
 ./build.sh
@@ -24,10 +24,10 @@ open CorePeek.app
 ```sh
 swift test
 Tests/install-test.sh
-swift format lint --strict CorePeek.swift Package.swift Tests/*.swift
+swift format lint --strict --recursive Package.swift Sources Tests
 ```
 
-`swift format -i` with the same files fixes the layout. For a bug, the first test is one that shows the bug. GitHub Actions runs all of this on every pull request, and also checks that the app stays under 700 KB.
+`swift format -i --recursive Package.swift Sources Tests` fixes the layout. For a bug, the first test is one that shows the bug. GitHub Actions runs all of this on every pull request, and also checks that the app stays under 700 KB.
 
 ## Before you commit
 

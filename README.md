@@ -12,12 +12,12 @@
 
 | Settings that are on | Menu bar only | Panel open | Panel closed again |
 |:---|:---:|:---:|:---:|
-| None | **9 MB** | 15 to 17 MB | 14 to 16 MB |
-| Show Top Apps (default) | **9 MB** | 16 to 18 MB | 14 to 17 MB |
-| Show Claude Storage | **9 MB** | 15 to 17 MB | 14 to 18 MB |
-| Both | **9 MB** | 16 to 18 MB | 14 to 18 MB |
+| None | **10 MB** | 23 MB | **10 to 12 MB** |
+| Show Top Apps (default) | **10 MB** | 24 MB | **10 to 12 MB** |
+| Show Claude Storage | **10 MB** | 24 MB | **10 to 12 MB** |
+| Both | **10 MB** | 25 MB | **10 to 12 MB** |
 
-<sub>Memory use on an M1 MacBook Pro, as Activity Monitor counts it. Open at Login doesn't change it.<br>The highest reading in real use was 20 MB.<br>In the menu bar CorePeek uses under 1% of one CPU core. The app takes 0.6 MB on disk.</sub>
+<sub>Memory use on an M1 MacBook Pro, as Activity Monitor counts it. Open at Login doesn't change it.<br>The panel runs as a second process that ends three seconds after you close it, so its memory is free again. It gets ready when the pointer reaches the icon.<br>In the menu bar CorePeek uses under 1% of one CPU core. The app takes 0.6 MB on disk.</sub>
 
 <img src="assets/panel.png" align="top" width="32%" alt="The CorePeek panel with everything on: CPU, memory, top apps, swap, storage and Claude storage">
 <img src="assets/panel-minimal.png" align="top" width="32%" alt="The CorePeek panel with the optional parts off: CPU, memory, swap and storage">
@@ -52,7 +52,7 @@ curl -fsSL https://raw.githubusercontent.com/nandahadymulya/corepeek/main/instal
 
 - **Activity Monitor has no widget.** CorePeek keeps the numbers in the menu bar, so you don't have to open a window.
 - **Many tools count the file cache as used memory.** That makes a healthy Mac look full. CorePeek counts like "Memory Used" in Activity Monitor: app, wired and compressed memory.
-- **A monitor should not add to the load.** CorePeek looks up the top apps and Claude storage only while the panel is open.
+- **A monitor should not add to the load.** CorePeek looks up the top apps only while the panel is open, and measures Claude storage at most once every ten minutes, when you open it.
 - **It stays out of your way.** No dependencies and no special permissions.
 
 <div align="center">
