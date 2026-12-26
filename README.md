@@ -17,13 +17,11 @@
 | Show Claude Storage | **10 MB** | 24 MB | **10 to 12 MB** |
 | Both | **10 MB** | 25 MB | **10 to 12 MB** |
 
-<sub>Memory use on an M1 MacBook Pro, as Activity Monitor counts it. Open at Login doesn't change it.<br>The panel runs as a second process that ends three seconds after you close it, so its memory is free again. It gets ready when the pointer reaches the icon.<br>In the menu bar CorePeek uses under 1% of one CPU core. The app takes 0.6 MB on disk.</sub>
+<sub>Memory use as Activity Monitor counts it. Open at Login doesn't change it.<br>The panel runs as a second process that ends three seconds after you close it, so its memory is free again. It gets ready when the pointer reaches the icon.<br>In the menu bar CorePeek uses under 1% of one CPU core. The app takes 0.6 MB on disk.</sub>
 
 <img src="assets/panel.png" align="top" width="32%" alt="The CorePeek panel with everything on: CPU, memory, top apps, swap, storage and Claude storage">
 <img src="assets/panel-minimal.png" align="top" width="32%" alt="The CorePeek panel with the optional parts off: CPU, memory, swap and storage">
 <img src="assets/settings.png" align="top" width="32%" alt="The CorePeek settings with switches for Open at Login, Show Top Apps and Show Claude Storage">
-
-<sub>The pictures show sample numbers for a MacBook Pro with M6.</sub>
 
 </div>
 
@@ -59,7 +57,5 @@ curl -fsSL https://raw.githubusercontent.com/nandahadymulya/corepeek/main/instal
 <br>
 
 [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [MIT License](LICENSE)
-
-<sub>Claude and its logo are trademarks of Anthropic. CorePeek is not affiliated with Anthropic.</sub>
 
 </div>

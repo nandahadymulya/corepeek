@@ -52,3 +52,5 @@ git push origin v0.2.0
 ## License
 
 Contributions are released under the [MIT license](LICENSE).
+
+<sub>Claude and its logo are trademarks of Anthropic. CorePeek is not affiliated with Anthropic.</sub>
