@@ -6,14 +6,27 @@ A small native macOS menu bar monitor for CPU, memory, swap and storage, in the 
 - The icons have one color. They turn orange at 85% and red at 95%.
 - The numbers refresh every two seconds. The app needs no special permissions.
 
-Needs macOS 26 or later.
+## Install
 
-## Build and launch
+Needs macOS 26 or later. Paste this in Terminal:
 
 ```sh
-mkdir -p CorePeek.app/Contents/MacOS
-cp Info.plist CorePeek.app/Contents/
-swiftc -parse-as-library -O -target arm64-apple-macos26.0 CorePeek.swift -o CorePeek.app/Contents/MacOS/CorePeek -framework AppKit -framework SwiftUI
+curl -fsSL https://raw.githubusercontent.com/nandahadymulya/corepeek/main/install.sh | sh
+```
+
+CorePeek opens in your menu bar. Run the same line again to update it. You can [read the script](install.sh) first.
+
+- **Open at login:** add CorePeek in System Settings > General > Login Items.
+- **Uninstall:** quit CorePeek from its panel, then move it from Applications to the Trash.
+
+The app is not notarized by Apple, so macOS blocks a copy that you download from the releases page in a browser. The line above avoids that.
+
+## Build it yourself
+
+Needs Xcode 26 or its command line tools.
+
+```sh
+./build.sh
 open CorePeek.app
 ```
 
@@ -25,6 +38,10 @@ open CorePeek.app
 brew install gitleaks
 git config core.hooksPath .githooks
 ```
+
+## Release
+
+Push a tag such as `v0.1.0`. GitHub Actions builds the app and publishes it.
 
 ## Built with
 
