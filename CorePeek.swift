@@ -301,6 +301,7 @@ struct ClaudeStorage: Equatable {
     var total: UInt64 = 0
     var cache: UInt64 = 0
 
+    var other: UInt64 { total - min(cache, total) }
     var cachePercent: Double { Double(cache) / Double(max(total, 1)) * 100 }
 
     private static let caches = [
@@ -785,67 +786,83 @@ struct Dashboard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func diskTile(
-        _ title: String, detail: String, trailing: String?, icon: some View, percent: Double?, color: Color
-    ) -> some View {
+    private func storageTile(_ stats: SystemStats) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .firstTextBaseline) {
-                tileText(title, detail: detail)
+                tileText("Storage", detail: "\(stats.storageUsedText) of \(stats.storageTotalText)")
                 Spacer()
-                if let trailing {
-                    Text(trailing)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
+                smallText("\(stats.storageAvailableText) free")
             }
-            diskBar(icon, percent: percent, color: color)
+            HStack(spacing: 10) {
+                Image(systemName: "internaldrive")
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(width: 18, height: 16)
+                    .accessibilityHidden(true)
+                bar(stats.storagePercent, color: loadColor(stats.storagePercent))
+                Text("\(Int(stats.storagePercent))%")
+                    .font(.system(size: 12, weight: .semibold))
+                    .monospacedDigit()
+            }
         }
         .padding(14)
         .glassEffect(.regular, in: shape)
         .accessibilityElement(children: .combine)
     }
 
-    /// Without a percentage it stays empty, so the panel keeps its size while the first reading comes in.
-    private func diskBar(_ icon: some View, percent: Double?, color: Color) -> some View {
-        HStack(spacing: 10) {
-            icon
-                .font(.system(size: 13, weight: .medium))
-                .frame(width: 18, height: 16)
-                .accessibilityHidden(true)
-            GeometryReader { area in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.primary.opacity(0.14))
-                    Capsule().fill(color)
-                        .frame(width: area.size.width * fraction(percent ?? 0))
-                }
-            }
-            .frame(height: 6)
-            Text(percent.map { "\(Int($0))%" } ?? "–")
-                .font(.system(size: 12, weight: .semibold))
-                .monospacedDigit()
-        }
-    }
-
+    /// Keeps its size while the first reading comes in.
     private var claudeTile: some View {
         let storage = model.claudeStorage
-        return diskTile(
-            "Claude", detail: claudeText,
-            trailing: storage.map { "\(gigabytes($0.cache, unit: storageGB)) cache" },
-            icon: Image(nsImage: claudeLogo).resizable().frame(width: 15, height: 15),
-            percent: storage?.cachePercent, color: .accentColor)
+        let otherColor = Color.primary.opacity(storage == nil ? 0.14 : 0.45)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(nsImage: claudeLogo)
+                    .resizable()
+                    .frame(width: 15, height: 15)
+                    .accessibilityHidden(true)
+                Text("Claude Storage").font(.system(size: 13, weight: .semibold))
+                Spacer()
+                smallText(claudeText)
+            }
+            bar(storage?.cachePercent ?? 0, color: .accentColor, rest: otherColor)
+            HStack {
+                legend("Cache", storage?.cache, color: .accentColor)
+                Spacer()
+                legend("Other data", storage?.other, color: otherColor)
+            }
+        }
+        .padding(14)
+        .glassEffect(.regular, in: shape)
+        .accessibilityElement(children: .combine)
     }
 
     private var claudeText: String {
-        if let storage = model.claudeStorage { return "\(gigabytes(storage.total, unit: storageGB)) on disk" }
+        if let storage = model.claudeStorage { return "\(gigabytes(storage.total, unit: storageGB)) total" }
         return model.claudeStorageDate == nil ? "Measuring…" : "No data found"
     }
 
-    private func storageTile(_ stats: SystemStats) -> some View {
-        diskTile(
-            "Storage", detail: "\(stats.storageUsedText) of \(stats.storageTotalText)",
-            trailing: "\(stats.storageAvailableText) free",
-            icon: Image(systemName: "internaldrive"),
-            percent: stats.storagePercent, color: loadColor(stats.storagePercent))
+    private func legend(_ title: String, _ bytes: UInt64?, color: Color) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 7, height: 7)
+            smallText("\(title) \(bytes.map { gigabytes($0, unit: storageGB) } ?? "–")")
+        }
+    }
+
+    private func smallText(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11))
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+    }
+
+    private func bar(_ percent: Double, color: Color, rest: Color = .primary.opacity(0.14)) -> some View {
+        GeometryReader { area in
+            ZStack(alignment: .leading) {
+                Capsule().fill(rest)
+                Capsule().fill(color)
+                    .frame(width: area.size.width * fraction(percent))
+            }
+        }
+        .frame(height: 6)
     }
 }
 

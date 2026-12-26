@@ -17,7 +17,7 @@
 | Show Claude Storage | **9 MB** | 17 MB | 16 MB |
 | Both | **9 MB** | 18 MB | 16 MB |
 
-<sub>Memory use on an M1 MacBook Pro, as Activity Monitor counts it. Open at Login doesn't change it.<br>In the menu bar CorePeek uses under 1% of one CPU core. The app takes 0.8 MB on disk.</sub>
+<sub>Memory use on an M1 MacBook Pro, as Activity Monitor counts it. Open at Login doesn't change it.<br>The highest reading in real use was 20 MB.<br>In the menu bar CorePeek uses under 1% of one CPU core. The app takes 0.8 MB on disk.</sub>
 
 <img src="assets/panel.png" align="top" width="32%" alt="The CorePeek panel with everything on: CPU, memory, top apps, swap, storage and Claude storage">
 <img src="assets/panel-minimal.png" align="top" width="32%" alt="The CorePeek panel with the optional parts off: CPU, memory, swap and storage">

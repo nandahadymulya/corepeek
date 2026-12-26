@@ -196,6 +196,7 @@ private let english = Locale(identifier: "en_US")
     @Test func knowsHowMuchOfItIsCache() {
         #expect(ClaudeStorage(total: 200, cache: 50).cachePercent == 25)
         #expect(ClaudeStorage().cachePercent == 0)
+        #expect(ClaudeStorage(total: 200, cache: 50).other == 150)
     }
 
     @Test func ignoresOtherFolders() throws {
