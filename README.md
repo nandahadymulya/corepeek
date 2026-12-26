@@ -10,9 +10,9 @@
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B-0a84ff?logo=apple)](https://github.com/nandahadymulya/corepeek/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0a84ff)](LICENSE)
 
-<img src="assets/panel.png" align="top" width="230" alt="The CorePeek panel with everything on: CPU, memory, top apps, swap, storage and Claude storage">
-<img src="assets/panel-minimal.png" align="top" width="230" alt="The CorePeek panel with the optional parts off: CPU, memory, swap and storage">
-<img src="assets/settings.png" align="top" width="230" alt="The CorePeek settings with switches for Open at Login, Show Top Apps and Show Claude Storage">
+<img src="assets/panel.png" align="top" width="32%" alt="The CorePeek panel with everything on: CPU, memory, top apps, swap, storage and Claude storage">
+<img src="assets/panel-minimal.png" align="top" width="32%" alt="The CorePeek panel with the optional parts off: CPU, memory, swap and storage">
+<img src="assets/settings.png" align="top" width="32%" alt="The CorePeek settings with switches for Open at Login, Show Top Apps and Show Claude Storage">
 
 </div>
 
