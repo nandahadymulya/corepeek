@@ -25,3 +25,15 @@ open CorePeek.app
 brew install gitleaks
 git config core.hooksPath .githooks
 ```
+
+## Built with
+
+- Swift, in one file and without dependencies
+- SwiftUI for the panel, with Liquid Glass
+- AppKit for the menu bar item
+- Mach and `sysctl` calls for the numbers
+- gitleaks and GitHub Actions to keep secrets out
+
+## License
+
+[MIT](LICENSE)
