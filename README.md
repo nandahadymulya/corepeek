@@ -18,7 +18,7 @@
 
 CorePeek is a small native macOS app in the style of Control Center.
 
-| | |
+| Part | What you get |
 |---|---|
 | **Menu bar** | CPU, memory and storage, refreshed every two seconds |
 | **Warning colors** | Orange at 85%, red at 95% |
