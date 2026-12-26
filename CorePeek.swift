@@ -431,7 +431,7 @@ final class CorePeekApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
                                    backing: .buffered, defer: false)
         popup.isOpaque = false
         popup.backgroundColor = .clear
-        popup.hasShadow = true
+        popup.hasShadow = false // The glass draws its own.
         popup.level = .popUpMenu
         popup.hidesOnDeactivate = false
         popup.delegate = self
@@ -440,6 +440,7 @@ final class CorePeekApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel = popup
         model.isPanelOpen = true
         popup.makeKeyAndOrderFront(nil)
+        popup.makeFirstResponder(nil) // No button starts out highlighted. Tab still reaches them.
     }
 
     /// Keeps the top edge under the menu bar when a page or a tile changes the height.
@@ -449,7 +450,6 @@ final class CorePeekApp: NSObject, NSApplicationDelegate, NSWindowDelegate {
         frame.origin.y = frame.maxY - height
         frame.size.height = height
         panel.setFrame(frame, display: true)
-        panel.invalidateShadow()
     }
 
     func windowDidResignKey(_ notification: Notification) {
