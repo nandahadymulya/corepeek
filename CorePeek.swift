@@ -787,52 +787,30 @@ struct Dashboard: View {
     }
 
     private func storageTile(_ stats: SystemStats) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .firstTextBaseline) {
-                tileText("Storage", detail: "\(stats.storageUsedText) of \(stats.storageTotalText)")
-                Spacer()
-                smallText("\(stats.storageAvailableText) free")
-            }
-            HStack(spacing: 10) {
-                Image(systemName: "internaldrive")
-                    .font(.system(size: 13, weight: .medium))
-                    .frame(width: 18, height: 16)
-                    .accessibilityHidden(true)
-                bar(stats.storagePercent, color: loadColor(stats.storagePercent))
-                Text("\(Int(stats.storagePercent))%")
-                    .font(.system(size: 12, weight: .semibold))
-                    .monospacedDigit()
-            }
+        let free = Color.primary.opacity(0.2)
+        return diskTile(
+            "Storage", icon: Image(systemName: "internaldrive"), trailing: "\(stats.storageTotalText) total",
+            bar: bar(stats.storagePercent, color: loadColor(stats.storagePercent), rest: free)
+        ) {
+            legend("Used \(stats.storageUsedText)", color: loadColor(stats.storagePercent))
+            Spacer()
+            legend("Free \(stats.storageAvailableText)", color: free)
         }
-        .padding(14)
-        .glassEffect(.regular, in: shape)
-        .accessibilityElement(children: .combine)
     }
 
     /// Keeps its size while the first reading comes in.
     private var claudeTile: some View {
         let storage = model.claudeStorage
-        let otherColor = Color.primary.opacity(storage == nil ? 0.14 : 0.45)
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Image(nsImage: claudeLogo)
-                    .resizable()
-                    .frame(width: 15, height: 15)
-                    .accessibilityHidden(true)
-                Text("Claude Storage").font(.system(size: 13, weight: .semibold))
-                Spacer()
-                smallText(claudeText)
-            }
-            bar(storage?.cachePercent ?? 0, color: .accentColor, rest: otherColor)
-            HStack {
-                legend("Cache", storage?.cache, color: .accentColor)
-                Spacer()
-                legend("Other data", storage?.other, color: otherColor)
-            }
+        let other = Color.primary.opacity(storage == nil ? 0.14 : 0.45)
+        func size(_ bytes: UInt64?) -> String { bytes.map { gigabytes($0, unit: storageGB) } ?? "–" }
+        return diskTile(
+            "Claude Storage", icon: Image(nsImage: claudeLogo).resizable().frame(width: 15, height: 15), trailing: claudeText,
+            bar: bar(storage?.cachePercent ?? 0, color: .accentColor, rest: other)
+        ) {
+            legend("Cache \(size(storage?.cache))", color: .accentColor)
+            Spacer()
+            legend("Other data \(size(storage?.other))", color: other)
         }
-        .padding(14)
-        .glassEffect(.regular, in: shape)
-        .accessibilityElement(children: .combine)
     }
 
     private var claudeText: String {
@@ -840,10 +818,31 @@ struct Dashboard: View {
         return model.claudeStorageDate == nil ? "Measuring…" : "No data found"
     }
 
-    private func legend(_ title: String, _ bytes: UInt64?, color: Color) -> some View {
+    private func diskTile(
+        _ title: String, icon: some View, trailing: String, bar: some View, @ViewBuilder legends: () -> some View
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                icon
+                    .font(.system(size: 13, weight: .medium))
+                    .frame(width: 18, height: 16)
+                    .accessibilityHidden(true)
+                Text(title).font(.system(size: 13, weight: .semibold))
+                Spacer()
+                smallText(trailing)
+            }
+            bar
+            HStack { legends() }
+        }
+        .padding(14)
+        .glassEffect(.regular, in: shape)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func legend(_ text: String, color: Color) -> some View {
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 7, height: 7)
-            smallText("\(title) \(bytes.map { gigabytes($0, unit: storageGB) } ?? "–")")
+            smallText(text)
         }
     }
 
@@ -854,7 +853,7 @@ struct Dashboard: View {
             .foregroundStyle(.secondary)
     }
 
-    private func bar(_ percent: Double, color: Color, rest: Color = .primary.opacity(0.14)) -> some View {
+    private func bar(_ percent: Double, color: Color, rest: Color) -> some View {
         GeometryReader { area in
             ZStack(alignment: .leading) {
                 Capsule().fill(rest)
