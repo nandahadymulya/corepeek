@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stops a commit that holds a secret.
+command -v gitleaks >/dev/null || { echo "gitleaks is missing: brew install gitleaks" >&2; exit 1; }
+exec gitleaks git --pre-commit --staged --redact --no-banner
