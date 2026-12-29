@@ -9,6 +9,7 @@
 CPU, memory, swap and storage at a glance. It even shows how much disk space Claude takes.
 
 [![Release](https://img.shields.io/github/v/release/nandahadymulya/corepeek?color=0a84ff)](https://github.com/nandahadymulya/corepeek/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/nandahadymulya/corepeek/CorePeek.zip?displayAssetName=false&color=0a84ff)](https://github.com/nandahadymulya/corepeek/releases)
 [![macOS 26+](https://img.shields.io/badge/macOS-26%2B-0a84ff?logo=apple)](https://github.com/nandahadymulya/corepeek/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0a84ff)](LICENSE)
 
